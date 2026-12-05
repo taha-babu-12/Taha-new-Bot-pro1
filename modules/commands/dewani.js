@@ -1,20 +1,339 @@
 /**
- * Dewani Command (AI Boyfriend)
- * Taha Khan persona - loving boyfriend AI (MALE)
+ * Dewani Command - AI Girlfriend + YouTube Downloader
  * Credits: Priyansh Rajpoot
  */
 
 const axios = require("axios");
+const yts = require("yt-search");
+const fs = require("fs-extra");
+const path = require("path");
+const { pipeline } = require("stream/promises");
+const { Transform } = require("stream");
 
-// In-memory memory: per user name + chat history
-const userMemory = new Map();
-// key: senderID -> { name, history: [{role, content}] }
+// ===== MEMORY =====
+const chatMemory = {};
 
+// ===== WORKING API =====
+const AI_BASE_URL = "https://taha-ai-api-4o67.onrender.com";
+const AI_MODEL = "gemini-3.5-flash";
+
+// ===== DOWNLOADER APIs =====
+const AUDIO_API = "https://azadx69x.is-a.dev/api/sing?";
+const VIDEO_API = "https://uzairrajputapis.qzz.io/api/downloader/youtube";
+const YT_SEARCH = "https://azadx69x.is-a.dev/api/youtube-search";
+
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const OWNER_TAG = "»»𝐎𝐖𝐍𝐄𝐑««★™  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
+const TRIGGER_WORDS = ["dewani", "bot"];
+
+/* ─────────────────────────────────────────────
+ * HELPERS
+ * ───────────────────────────────────────────── */
+function sendMsg(api, content, threadID, messageID) {
+  return new Promise((resolve) => {
+    api.sendMessage(content, threadID, (err, info) => resolve(info), messageID);
+  });
+}
+
+function fileSizeGuard(maxBytes) {
+  let received = 0;
+  return new Transform({
+    transform(chunk, _, cb) {
+      received += chunk.length;
+      if (received > maxBytes) {
+        const e = new Error("File too large");
+        e.code = "TOO_LARGE";
+        return cb(e);
+      }
+      cb(null, chunk);
+    }
+  });
+}
+
+async function removeFile(p) {
+  if (p && fs.existsSync(p)) {
+    try { await fs.unlink(p); } catch {}
+  }
+}
+
+async function getUserName(api, senderID) {
+  try {
+    if (api && api.getUserInfo) {
+      const info = await new Promise((resolve) => {
+        api.getUserInfo(senderID, (err, data) => {
+          if (err) return resolve(null);
+          resolve(data);
+        });
+      });
+      if (info && info[senderID] && info[senderID].name) return info[senderID].name;
+    }
+  } catch (e) {}
+  return "User_" + String(senderID).slice(-6);
+}
+
+function extractReply(data) {
+  if (!data) return null;
+  if (typeof data === "string" && data.length > 5) return data;
+  if (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content)
+    return data.choices[0].message.content;
+  if (data.choices && data.choices[0] && data.choices[0].text) return data.choices[0].text;
+  if (data.response) return data.response;
+  if (data.text) return data.text;
+  if (data.message) return data.message;
+  if (data.result) return data.result;
+  if (data.answer) return data.answer;
+  if (data.data) return typeof data.data === "string" ? data.data : JSON.stringify(data.data, null, 2);
+  return JSON.stringify(data, null, 2);
+}
+
+async function askAI(prompt) {
+  const endpoints = [
+    "/v1/chat/completions", "/api/chat", "/chat", "/generate",
+    "/api/generate", "/api/v1/chat/completions", "/api/v1/chat",
+    "/v1/chat", "/ask", "/api/ask", "/api/completions", "/gemini", "/api/gemini"
+  ];
+
+  for (const endpoint of endpoints) {
+    const url = AI_BASE_URL + endpoint;
+    try {
+      const res = await axios.post(url, {
+        model: AI_MODEL,
+        messages: [{ role: "user", content: prompt }]
+      }, { timeout: 45000, headers: { "Content-Type": "application/json" } });
+      const txt = extractReply(res.data);
+      if (txt) return txt;
+    } catch (e1) {
+      if (e1.response && (e1.response.status === 400 || e1.response.status === 422)) {
+        try {
+          const res2 = await axios.post(url, {
+            model: AI_MODEL,
+            prompt: prompt
+          }, { timeout: 45000, headers: { "Content-Type": "application/json" } });
+          const txt2 = extractReply(res2.data);
+          if (txt2) return txt2;
+        } catch (e2) {}
+      }
+    }
+  }
+  return null;
+}
+
+async function getYTInfo(query) {
+  try {
+    const { data } = await axios.get(`${YT_SEARCH}${encodeURIComponent(query)}`, { timeout: 8000 });
+    const video = (data && data.result && data.result[0]) || (data && data.result && data.result.items && data.result.items[0]);
+    if (video) return { url: video.url, title: video.title };
+  } catch (e) {}
+
+  try {
+    const search = await yts(query);
+    if (search.videos && search.videos[0]) {
+      return { url: search.videos[0].url, title: search.videos[0].title };
+    }
+  } catch (err) {}
+
+  return null;
+}
+
+function isYouTubeUrl(text) {
+  return /(youtube\.com|youtu\.be)/i.test(text);
+}
+
+/* ─────────────────────────────────────────────
+ * AUDIO DOWNLOADER
+ * ───────────────────────────────────────────── */
+async function downloadAudio(api, message, query) {
+  const { threadID, messageID, senderID } = message;
+  const cacheDir = path.join(__dirname, "cache");
+  await fs.ensureDir(cacheDir);
+  let filePath = null;
+
+  if (api.setMessageReaction) api.setMessageReaction("⌛", messageID, () => {}, true);
+
+  try {
+    const info = isYouTubeUrl(query) ? { url: query, title: "Requested Media" } : await getYTInfo(query);
+    if (!info || !info.url) {
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Maafi jaanu, ye audio nahi mili 🥺💔", threadID, messageID);
+    }
+
+    const { data } = await axios.post(AUDIO_API, { url: info.url }, { timeout: 30000 });
+    const downloadUrl =
+      (data && data.result && (data.result.video || data.result.download_url || data.result.url)) ||
+      (data && data.download_url);
+
+    if (!downloadUrl) {
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Maafi jaanu, iska download link nahi mil raha 🥺", threadID, messageID);
+    }
+
+    filePath = path.join(cacheDir, `dewani_${senderID}_${Date.now()}.mp3`);
+    const res = await axios({ url: downloadUrl, method: "GET", responseType: "stream", timeout: 60000 });
+
+    await pipeline(res.data, fileSizeGuard(MAX_FILE_SIZE), fs.createWriteStream(filePath));
+
+    if (api.setMessageReaction) api.setMessageReaction("✅", messageID, () => {}, true);
+    await sendMsg(api, {
+      body: `${OWNER_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP3 file tayar hai! 💖\n🎵 Title: ${info.title}`,
+      attachment: fs.createReadStream(filePath)
+    }, threadID, messageID);
+
+    await removeFile(filePath);
+  } catch (err) {
+    if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+    await removeFile(filePath);
+    return sendMsg(api, "Jaanu server busy hai, thodi der baad try karna 🥺", threadID, messageID);
+  }
+}
+
+/* ─────────────────────────────────────────────
+ * VIDEO DOWNLOADER
+ * ───────────────────────────────────────────── */
+async function downloadVideo(api, message, query) {
+  const { threadID, messageID, senderID } = message;
+  const cacheDir = path.join(__dirname, "cache");
+  await fs.ensureDir(cacheDir);
+  let filePath = null;
+
+  if (api.setMessageReaction) api.setMessageReaction("⌛", messageID, () => {}, true);
+
+  try {
+    const info = isYouTubeUrl(query) ? { url: query, title: "Requested Media" } : await getYTInfo(query);
+    if (!info || !info.url) {
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Maafi jaanu, ye video nahi mili 🥺💔", threadID, messageID);
+    }
+
+    const { data } = await axios.post(VIDEO_API, { url: info.url }, { timeout: 30000 });
+    const downloadUrl =
+      (data && data.result && (data.result.video || data.result.download_url || data.result.url)) ||
+      (data && data.download_url);
+
+    if (!downloadUrl) {
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Maafi jaanu, iska download link nahi mil raha 🥺", threadID, messageID);
+    }
+
+    filePath = path.join(cacheDir, `dewani_${senderID}_${Date.now()}.mp4`);
+    const res = await axios({ url: downloadUrl, method: "GET", responseType: "stream", timeout: 60000 });
+
+    await pipeline(res.data, fileSizeGuard(MAX_FILE_SIZE), fs.createWriteStream(filePath));
+
+    if (api.setMessageReaction) api.setMessageReaction("✅", messageID, () => {}, true);
+    await sendMsg(api, {
+      body: `${OWNER_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP4 file tayar hai! 💖\n🎬 Title: ${info.title}`,
+      attachment: fs.createReadStream(filePath)
+    }, threadID, messageID);
+
+    await removeFile(filePath);
+  } catch (err) {
+    if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+    await removeFile(filePath);
+    return sendMsg(api, "Jaanu server busy hai, thodi der baad try karna 🥺", threadID, messageID);
+  }
+}
+
+/* ─────────────────────────────────────────────
+ * AI CHAT
+ * ───────────────────────────────────────────── */
+async function handleAI(api, message, userMsg) {
+  const { threadID, messageID, senderID } = message;
+
+  if (api.setMessageReaction) api.setMessageReaction("❤️", messageID, () => {}, true);
+
+  const userName = await getUserName(api, senderID);
+
+  chatMemory[threadID] = chatMemory[threadID] || {};
+  chatMemory[threadID][senderID] = chatMemory[threadID][senderID] || [];
+
+  const userHistory = chatMemory[threadID][senderID];
+  userHistory.push(`${userName}: ${userMsg}`);
+  if (userHistory.length > 6) userHistory.shift();
+
+  const historyText = userHistory.join("\n");
+
+  const prompt = `You are Dewani.
+
+SYSTEM INSTRUCTIONS:
+• Fixed information ke answers kabhi change ya guess mat karna.
+
+USER INFO:
+• User ka naam: ${userName}
+
+⚠️ STRICT LANGUAGE RULES (MUST FOLLOW):
+1. IF the user speaks in ENGLISH, you MUST reply ONLY in ENGLISH (Do not use Roman Urdu).
+2. IF the user speaks in ROMAN URDU (like "kaise ho"), you MUST reply ONLY in ROMAN URDU (Do not use English).
+3. IF the user speaks in HINDI or BANGLA, reply in that exact same language.
+4. NEVER mix languages. Match the user's language perfectly.
+
+Golden Rules:
+1 : Ap girlfriend jasi ho pyari or buth acha sa bat kro gyi.
+2 : Koi pocha owner kon ha ya kis banya to bolna "TAHA KHAN NA BANYA".
+3 : User jis language mein bole, usi language aur vibe mein reply dena 🙂.
+4 : Reply playful, caring aur friendly hona chahiye 😌❤️.
+5 : Reply maximum 1–2 short lines ka ho.
+6 : Maximum 25–30 words mein jawab do.
+7 : Emojis zarur use karo 😘❤️😌.
+
+Chat History:
+${historyText}
+
+Dewani:`;
+
+  try {
+    const reply = await askAI(prompt);
+    if (!reply) throw new Error("Koi endpoint kaam nahi kiya");
+
+    let finalReply = reply;
+    if (finalReply.length > 130) finalReply = finalReply.split(".")[0] + " 🫣";
+
+    userHistory.push(`Dewani: ${finalReply}`);
+    return sendMsg(api, finalReply, threadID, messageID);
+  } catch (e) {
+    console.error("[dewani AI Error]", e.message);
+    return sendMsg(api, "Net issue hai baby, main thak gayi hoon 🥺", threadID, messageID);
+  }
+}
+
+/* ─────────────────────────────────────────────
+ * MAIN PROCESSOR
+ * ───────────────────────────────────────────── */
+async function processMessage(api, message, text) {
+  let cleanedMsg = text;
+
+  TRIGGER_WORDS.forEach(w => {
+    const reg = new RegExp(`^${w}[\\s,!.?:-]*`, "gi");
+    cleanedMsg = cleanedMsg.replace(reg, "");
+  });
+  cleanedMsg = cleanedMsg.trim();
+
+  const isVideoReq = /\b(video|vdo|mp4)\b/i.test(cleanedMsg);
+  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(cleanedMsg);
+
+  if ((isVideoReq || isAudioReq || isYouTubeUrl(cleanedMsg)) && cleanedMsg.length > 3) {
+    let query = cleanedMsg
+      .replace(/\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|dewani|bot|babu|baby|bby|jan|simi)\b/gi, "")
+      .trim();
+    if (isYouTubeUrl(cleanedMsg)) query = cleanedMsg;
+
+    if (query) {
+      if (isVideoReq) return downloadVideo(api, message, query);
+      else return downloadAudio(api, message, query);
+    }
+  }
+
+  return handleAI(api, message, cleanedMsg || text);
+}
+
+/* ─────────────────────────────────────────────
+ * MODULE EXPORT (help.js framework)
+ * ───────────────────────────────────────────── */
 module.exports = {
   config: {
     name: 'dewani',
-    description: 'Chat with your AI boyfriend Taha Khan',
-    usage: '{prefix}dewani <message> | {prefix}dewani name <yourname>',
+    aliases: [],
+    description: 'Dewani — Full Working AI Bot + YT Downloader',
+    usage: '{prefix}dewani <message | song/video name>',
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     hasPrefix: true,
     permission: 'PUBLIC',
@@ -30,154 +349,9 @@ module.exports = {
    * @param {Array<string>} options.args - Command arguments
    */
   run: async function ({ api, message, args }) {
-    const { threadID, messageID, senderID } = message;
-    const prefix = global.config.prefix;
+    const botID = api.getCurrentUserID ? api.getCurrentUserID() : (global.client ? global.client.botID : null);
+    if (botID && String(message.senderID) === String(botID)) return;
 
-    // 1. Load or create user memory
-    if (!userMemory.has(senderID)) {
-      userMemory.set(senderID, { name: "jaan", history: [] });
-    }
-    const memory = userMemory.get(senderID);
-
-    // 2. Sub-command: set name -> !dewani name Sana
-    if (args[0] && args[0].toLowerCase() === "name") {
-      const newName = args.slice(1).join(" ").trim();
-      if (!newName) {
-        return api.sendMessage(
-          `💖 Pehle apna naam batao na!\n✨ Example: ${prefix}dewani name Sana`,
-          threadID,
-          messageID
-        );
-      }
-      memory.name = newName;
-      return api.sendMessage(
-        `🥰 Aww, ${newName}! Kitna pyara naam hai tumhara.\n💕 Ab main tumhe isi naam se pukarunga.`,
-        threadID,
-        messageID
-      );
-    }
-
-    // 3. No input -> usage
-    const userInput = args.join(" ").trim();
-    if (!userInput) {
-      return api.sendMessage(
-        `💖 ${memory.name}, mujhse kuch baat karo na...\n✨ Example: ${prefix}dewani tum kya kar rahi ho?`,
-        threadID,
-        messageID
-      );
-    }
-
-    // 4. Detect media intent (song / video)
-    const lower = userInput.toLowerCase();
-    const songKeys  = ["song", "gana", "gaana", "music", "sing", "gaa", "singer"];
-    const videoKeys = ["video", "vedio", "clip", "vlog", "reel"];
-
-    let mediaType = null;
-    let mediaQuery = "";
-
-    if (songKeys.some(k => lower.includes(k))) {
-      mediaType = "sing";
-      mediaQuery = userInput.replace(/song|gana|gaana|music|sing|gaa|singer/gi, "").trim() || "pal pal";
-    } else if (videoKeys.some(k => lower.includes(k))) {
-      mediaType = "video";
-      mediaQuery = userInput.replace(/video|vedio|clip|vlog|reel/gi, "").trim() || "pal pal";
-    }
-
-    try {
-      // 5. Media flow
-      if (mediaType) {
-        const mediaUrl = `https://azadx69x.is-a.dev/api/${mediaType}?q=${encodeURIComponent(mediaQuery)}`;
-        const res = await axios.get(mediaUrl, { timeout: 15000 });
-
-        const link =
-          res.data?.url ||
-          res.data?.link ||
-          res.data?.data?.url ||
-          res.data?.result ||
-          res.data?.audio ||
-          res.data?.video ||
-          null;
-
-        // Save history
-        memory.history.push({ role: "user", content: userInput });
-        memory.history.push({ role: "assistant", content: `[sent ${mediaType}: ${mediaQuery}]` });
-
-        if (link) {
-          return api.sendMessage(
-            `🎵 ${memory.name}, yeh lo tumhara ${mediaType === "sing" ? "gana" : "video"}!\n💕 ${link}`,
-            threadID,
-            messageID
-          );
-        } else {
-          return api.sendMessage(
-            `😅 ${memory.name}, iska link nahi mila yaar...\n💔 Thoda saaf bolo, main phir dhoondta hoon.`,
-            threadID,
-            messageID
-          );
-        }
-      }
-
-      // 6. Build AI prompt with persona + memory + name
-      const historyText = memory.history
-        .slice(-6)
-        .map(h => `${h.role}: ${h.content}`)
-        .join("\n");
-
-      const prompt = `
-You are "Taha Khan", a sweet, caring and romantic BOYFRIEND (male).
-Your girlfriend's name is "${memory.name}".
-You are a BOY talking to his girlfriend. Always use MASCULINE speech in Urdu/Roman Urdu (e.g. "karta hoon", "pukarunga", "dhoondta hoon", NOT feminine forms).
-Reply in the SAME language the user uses (Urdu, Roman Urdu, Hindi or English).
-Rules:
-- Reply in EXACTLY 2 lines, separated by a newline.
-- Use 1-2 cute emojis naturally.
-- Be loving, flirty and caring like a real boyfriend.
-- Remember past conversation.
-
-Conversation history:
-${historyText}
-
-Girlfriend says: "${userInput}"
-
-Give your 2-line romantic reply now (with emojis):
-`.trim();
-
-      // 7. Call Gemini API
-      const geminiUrl = `https://azadx69x.is-a.dev/api/gemini?prompt=${encodeURIComponent(prompt)}`;
-      const aiRes = await axios.get(geminiUrl, { timeout: 20000 });
-
-      let aiReply =
-        aiRes.data?.reply ||
-        aiRes.data?.response ||
-        aiRes.data?.result ||
-        aiRes.data?.message ||
-        aiRes.data?.data?.reply ||
-        aiRes.data?.data?.response ||
-        aiRes.data?.answer ||
-        null;
-
-      if (!aiReply) {
-        aiReply = `Main tumse bohat pyar karta hoon, ${memory.name} 💕\nBatao na, aaj kaisa din tha tumhara? 😊`;
-      }
-
-      // Force exactly 2 lines
-      aiReply = String(aiReply).trim().split(/\n+/).slice(0, 2).join("\n");
-
-      // 8. Save to history
-      memory.history.push({ role: "user", content: userInput });
-      memory.history.push({ role: "assistant", content: aiReply });
-      if (memory.history.length > 30) memory.history = memory.history.slice(-30);
-
-      // 9. Send reply
-      return api.sendMessage(aiReply, threadID, messageID);
-
-    } catch (err) {
-      console.error("[dewani] error:", err.message);
-      return api.sendMessage(
-        `😢 ${memory.name}, kuch masla ho gaya...\n💖 Phir se try karo na, main yahin hoon.`,
-        threadID,
-        messageID
-      );
-    }
+    return processMessage(api, message, args.join(" "));
   }
 };
