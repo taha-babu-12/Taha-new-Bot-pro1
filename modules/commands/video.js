@@ -5,14 +5,14 @@ const path = require("path");
 module.exports = {
   config: {
     name: "video",
-    aliases: ["yt", "youtube", "search"],
+    aliases: ["yt", "v", "watch"],
     version: "1.0.0",
-    description: "Search for videos on YouTube",
-    usage: "{prefix}video [query]",
+    description: "Search and download YouTube videos",
+    usage: "{prefix}video [video name]",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     hasPrefix: true,
     permission: "PUBLIC",
-    cooldown: 5,
+    cooldown: 10,
     category: "UTILITY"
   },
 
@@ -21,54 +21,79 @@ module.exports = {
     const query = args.join(" ");
 
     if (!query) {
-      return api.sendMessage("❌ Please provide a search query!", threadID, messageID);
+      return api.sendMessage("❌ Please provide a video name!", threadID, messageID);
     }
 
-    api.sendMessage(`🔍 Searching for "${query}"...`, threadID, (err, info) => {
-      setTimeout(() => api.unsendMessage(info.messageID), 3000);
-    }, messageID);
+    const searchingMsg = await new Promise((resolve) => {
+      api.sendMessage(`🔍 Searching and downloading: "${query}"...`, threadID, (err, info) => resolve(info), messageID);
+    });
 
     try {
-      const res = await axios.get(`https://api.nexray.eu.cc/search/youtube?q=${encodeURIComponent(query)}`);
-      const results = res.data.result;
+      // Step 1: Search for the video
+      const searchRes = await axios.get(`https://api.nexray.eu.cc/search/youtube?q=${encodeURIComponent(query)}`);
+      const searchResults = searchRes.data.result;
 
-      if (!results || results.length === 0) {
+      if (!searchResults || searchResults.length === 0) {
+        api.unsendMessage(searchingMsg.messageID);
         return api.sendMessage("❌ No results found for your search.", threadID, messageID);
       }
 
-      // Take the first result for the main display
-      const top = results[0];
+      const videoInfo = searchResults[0];
+      const videoUrl = videoInfo.url;
+
+      // Step 2: Get the download link
+      // Using a common YouTube downloader API endpoint
+      const downloadRes = await axios.get(`https://api.nexray.eu.cc/downloader/youtube?url=${encodeURIComponent(videoUrl)}`);
       
-      let msg = `🎥 𝐘𝐎𝐔𝐓𝐔𝐁𝐄 𝐒𝐄𝐀𝐑𝐂𝐇 𝐑𝐄𝐒𝐔𝐋𝐓\n━━━━━━━━━━━━━━━━━━\n`;
-      msg += `📝 𝐓𝐢𝐭𝐥𝐞: ${top.title}\n`;
-      msg += `👤 𝐂𝐡𝐚𝐧𝐧𝐞𝐥: ${top.channel}\n`;
-      msg += `⏳ 𝐃𝐮𝐫𝐚𝐭𝐢𝐨𝐧: ${top.duration}\n`;
-      msg += `👀 𝐕𝐢𝐞𝐰𝐬: ${top.views}\n`;
-      msg += `📅 𝐔𝐩𝐥𝐨𝐚𝐝: ${top.upload_at}\n`;
-      msg += `🔗 𝐋𝐢𝐧𝐤: ${top.url}\n\n`;
-      
-      msg += `📂 𝐎𝐭𝐡𝐞𝐫 𝐑𝐞𝐬𝐮𝐥𝐭𝐬:\n`;
-      for (let i = 1; i < Math.min(results.length, 6); i++) {
-        msg += `${i}. ${results[i].title} (${results[i].duration})\n`;
+      // Checking for common API response structures (adjust based on actual API response)
+      const downloadUrl = downloadRes.data.result.download_url || downloadRes.data.result.url || downloadRes.data.result.mp4;
+
+      if (!downloadUrl) {
+        api.unsendMessage(searchingMsg.messageID);
+        return api.sendMessage("❌ Could not generate a download link for this video.", threadID, messageID);
       }
 
-      msg += `\n━━━━━━━━━━━━━━━━━━\n👑 𝐎𝐰𝐧𝐞𝐫: 𝗧𝗮𝗵𝗮 𝗞𝗵𝗮𝗻`;
+      // Step 3: Download the file to cache
+      const tempPath = path.join(__dirname, "cache", `video_${Date.now()}.mp4`);
+      const response = await axios({
+        method: 'get',
+        url: downloadUrl,
+        responseType: 'stream'
+      });
 
-      // Download thumbnail to send as attachment
-      const tempPath = path.join(__dirname, "cache", `yt_${Date.now()}.jpg`);
-      const imageRes = await axios.get(top.image_url, { responseType: 'arraybuffer' });
-      fs.writeFileSync(tempPath, Buffer.from(imageRes.data));
+      const writer = fs.createWriteStream(tempPath);
+      response.data.pipe(writer);
 
-      api.sendMessage({
-        body: msg,
-        attachment: fs.createReadStream(tempPath)
-      }, threadID, () => {
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-      }, messageID);
+      writer.on('finish', async () => {
+        // Check file size (Messenger limit is ~25MB)
+        const stats = fs.statSync(tempPath);
+        const fileSizeInBytes = stats.size;
+        const fileSizeInMegabytes = fileSizeInBytes / (1024 * 1024);
+
+        if (fileSizeInMegabytes > 25) {
+          api.unsendMessage(searchingMsg.messageID);
+          if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+          return api.sendMessage(`❌ The video is too large (${fileSizeInMegabytes.toFixed(2)}MB) to send via Messenger. Max limit is 25MB.`, threadID, messageID);
+        }
+
+        // Step 4: Send the video
+        api.unsendMessage(searchingMsg.messageID);
+        api.sendMessage({
+          body: `🎥 𝐓𝐢𝐭𝐥𝐞: ${videoInfo.title}\n⏱️ 𝐃𝐮𝐫𝐚𝐭𝐢𝐨𝐧: ${videoInfo.duration}\n👤 𝐂𝐡𝐚𝐧𝐧𝐞𝐥: ${videoInfo.channel}`,
+          attachment: fs.createReadStream(tempPath)
+        }, threadID, () => {
+          if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+        }, messageID);
+      });
+
+      writer.on('error', (err) => {
+        throw err;
+      });
 
     } catch (error) {
       global.logger.error(`Error in video command: ${error.message}`);
-      return api.sendMessage("❌ An error occurred while fetching YouTube results.", threadID, messageID);
+      api.unsendMessage(searchingMsg.messageID);
+      return api.sendMessage("❌ An error occurred while processing your request. The video might be restricted or the downloader is offline.", threadID, messageID);
     }
   }
 };
