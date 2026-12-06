@@ -8,7 +8,9 @@ const handledMessages = new Map();
 
 const API_ORIGIN = "https://yt-mian-amir.vercel.app";
 const API_ENDPOINT = API_ORIGIN + "/api/link";
-const MAX_FILE_MB = 24; // Facebook limit
+const FALLBACK_AUDIO_API = "https://azadx69x.is-a.dev/api/sing";
+const FALLBACK_VIDEO_API = "https://uzairrajputapis.qzz.io/api/downloader/youtube";
+const MAX_FILE_MB = 24;
 
 const YT_URL = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S+/i;
 
@@ -42,9 +44,31 @@ function styleText(text, type) {
 }
 
 function absoluteUrl(u) {
-  if (!u) return null;
+  if (!u || typeof u !== "string") return null;
   if (/^https?:\/\//i.test(u)) return u;
   return API_ORIGIN + (u.startsWith("/") ? "" : "/") + u;
+}
+
+function collectMediaLinks(data, isVideo) {
+  const links = [];
+  if (!data) return links;
+
+  const r = data.result || data.data || data;
+  const rawList = isVideo
+    ? [
+        data.download_url, data.upstream_url, data.video, data.mp4, data.url, data.link,
+        r.download_url, r.upstream_url, r.video, r.mp4, r.url, r.link
+      ]
+    : [
+        data.download_url, data.upstream_url, data.audio, data.mp3, data.video, data.url, data.link,
+        r.download_url, r.upstream_url, r.audio, r.mp3, r.video, r.url, r.link
+      ];
+
+  for (const item of rawList) {
+    const abs = absoluteUrl(item);
+    if (abs && !links.includes(abs)) links.push(abs);
+  }
+  return links;
 }
 
 async function getInfo(url, isVideo) {
@@ -53,18 +77,43 @@ async function getInfo(url, isVideo) {
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await axios.get(apiUrl, { timeout: 120000, headers: { "User-Agent": "Mozilla/5.0" } });
-      if (res.data && (res.data.download_url || res.data.upstream_url)) return res.data;
+      const res = await axios.get(apiUrl, { timeout: 45000, headers: { "User-Agent": "Mozilla/5.0" } });
+      const links = collectMediaLinks(res.data, isVideo);
+      if (links.length > 0) return { links, raw: res.data };
     } catch (e) {
-      if (attempt === 2) throw e;
-      await new Promise(r => setTimeout(r, 3000));
+      if (attempt === 2) break;
+      await new Promise(r => setTimeout(r, 2000));
     }
   }
-  throw new Error("API se link nahi mila.");
+
+  const fbBase = isVideo ? FALLBACK_VIDEO_API : FALLBACK_AUDIO_API;
+  const fbQueries = [
+    `${fbBase}?url=${encodeURIComponent(url)}`,
+    `${fbBase}?link=${encodeURIComponent(url)}`
+  ];
+
+  for (const fbUrl of fbQueries) {
+    try {
+      const res = await axios.get(fbUrl, { timeout: 35000, headers: { "User-Agent": "Mozilla/5.0" } });
+      const links = collectMediaLinks(res.data, isVideo);
+      if (links.length > 0) return { links, raw: res.data };
+    } catch (e) {}
+  }
+
+  try {
+    const res = await axios.post(fbBase, { url, link: url }, {
+      timeout: 35000,
+      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" }
+    });
+    const links = collectMediaLinks(res.data, isVideo);
+    if (links.length > 0) return { links, raw: res.data };
+  } catch (e) {}
+
+  throw new Error("Kisi bhi API se download link nahi mila.");
 }
 
 async function downloadFile(info, filePath) {
-  const sources = [info.download_url, info.upstream_url].filter(Boolean).map(u => absoluteUrl(u));
+  const sources = Array.isArray(info?.links) ? info.links : [];
   let lastErr;
 
   for (const src of sources) {
@@ -72,23 +121,34 @@ async function downloadFile(info, filePath) {
       await new Promise((resolve, reject) => {
         const writer = fs.createWriteStream(filePath);
         axios({
-          url: src, method: "GET", responseType: "stream", timeout: 180000,
+          url: src,
+          method: "GET",
+          responseType: "stream",
+          timeout: 120000,
+          maxRedirects: 5,
           headers: { "User-Agent": "Mozilla/5.0" }
         }).then(res => {
           const type = String(res.headers["content-type"] || "");
-          if (/json|html|text/i.test(type)) {
-            res.data.destroy(); writer.destroy();
-            return reject(new Error("File ki jagah text aaya"));
+          if (/application\/json|text\/html/i.test(type)) {
+            res.data.destroy();
+            writer.destroy();
+            return reject(new Error("File ki jagah JSON/HTML page aaya"));
           }
           res.data.pipe(writer);
           writer.on("finish", resolve);
           writer.on("error", reject);
-          res.data.on("error", e => { writer.destroy(); reject(e); });
-        }).catch(e => { try { fs.unlinkSync(filePath); } catch (e2) {} reject(e); });
+          res.data.on("error", e => {
+            writer.destroy();
+            reject(e);
+          });
+        }).catch(e => {
+          try { fs.unlinkSync(filePath); } catch (e2) {}
+          reject(e);
+        });
       });
 
       if (fs.existsSync(filePath) && fs.statSync(filePath).size > 1024) return;
-      throw new Error("File khali hai");
+      throw new Error("Downloaded file khali hai");
     } catch (e) {
       try { fs.unlinkSync(filePath); } catch (e2) {}
       lastErr = e;
@@ -102,27 +162,32 @@ async function deliverMedia(api, event, message, video, isVideo) {
   const cacheDir = path.join(__dirname, "cache");
   await fs.ensureDir(cacheDir);
   const filePath = path.join(cacheDir, `play_${senderID}_${Date.now()}.${isVideo ? "mp4" : "mp3"}`);
+  const replyFn = message?.reply ? message.reply.bind(message) : (txt) => api.sendMessage(txt, threadID, messageID);
+  let waitMsg = null;
 
   try {
-    const waitMsg = await api.sendMessage("📥 𝐋𝐢𝐧𝐤 𝐌𝐢𝐥 𝐆𝐚𝐲𝐚, 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝 𝐇𝐨 𝐑𝐚𝐡𝐚 𝐇𝐚𝐢...", threadID);
+    waitMsg = await api.sendMessage("📥 𝐋𝐢𝐧𝐤 𝐌𝐢𝐥 𝐆𝐚𝐲𝐚, 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝 𝐇𝐨 𝐑𝐚𝐡𝐚 𝐇𝐚𝐢...", threadID);
 
     const info = await getInfo(video.url, isVideo);
     await downloadFile(info, filePath);
 
     const fileSizeMB = fs.statSync(filePath).size / (1024 * 1024);
-    const directLink = absoluteUrl(info.download_url || info.upstream_url);
+    const directLink = info.links[0] || "";
 
     if (fileSizeMB > MAX_FILE_MB) {
       try { fs.unlinkSync(filePath); } catch (e) {}
-      if (waitMsg) api.unsendMessage(waitMsg.messageID);
+      if (waitMsg?.messageID && api.unsendMessage) {
+        try { api.unsendMessage(waitMsg.messageID); } catch (e) {}
+      }
 
       return api.sendMessage(
         `╭─────────────────────╮\n` +
         `     ⚠️ 𝐅𝐢𝐥𝐞 𝐓𝐨𝐨 𝐋𝐚𝐫𝐠𝐞 ⚠️\n` +
         `╰─────────────────────╯\n\n` +
-        `📌 Size: ${fileSizeMB.toFixed(2)}MB (Limit: 24MB)\n\n` +
+        `📌 Size: ${fileSizeMB.toFixed(2)}MB (Limit: ${MAX_FILE_MB}MB)\n\n` +
         `🔗 Direct Link:\n${directLink}`,
-        threadID
+        threadID,
+        messageID
       );
     }
 
@@ -137,7 +202,9 @@ async function deliverMedia(api, event, message, video, isVideo) {
       `    ⚡ 𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍 ⚡\n` +
       `┗━━━━━━━━━━━━━━━━━━━━━┛`;
 
-    if (waitMsg) api.unsendMessage(waitMsg.messageID);
+    if (waitMsg?.messageID && api.unsendMessage) {
+      try { api.unsendMessage(waitMsg.messageID); } catch (e) {}
+    }
 
     api.sendMessage({
       body: caption,
@@ -145,13 +212,15 @@ async function deliverMedia(api, event, message, video, isVideo) {
     }, threadID, (err) => {
       if (!err && api.setMessageReaction) api.setMessageReaction("✅", messageID, () => {}, true);
       try { fs.unlinkSync(filePath); } catch (e) {}
-    });
+    }, messageID);
 
   } catch (error) {
     console.error("[Play Error]", error.message);
+    if (waitMsg?.messageID && api.unsendMessage) {
+      try { api.unsendMessage(waitMsg.messageID); } catch (e) {}
+    }
     if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
     try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (e) {}
-    const replyFn = message?.reply ? message.reply.bind(message) : (txt) => api.sendMessage(txt, threadID, messageID);
     return replyFn(`❌ Failed: ${error.message}`);
   }
 }
@@ -243,3 +312,4 @@ module.exports = {
     markHandled(msg.messageID);
   }
 };
+    
