@@ -2,10 +2,12 @@ const fs = require("fs-extra");
 const path = require("path");
 const axios = require("axios");
 const ytSearch = require("yt-search");
+const ytdl = require("@distube/ytdl-core");
 
 const RESPONSE_DELAY_MS = 500;
 const handledMessages = new Map();
 
+// AMIR API
 const API_ORIGIN = "https://yt-mian-amir.vercel.app";
 const API_ENDPOINT = API_ORIGIN + "/api/link";
 const FALLBACK_AUDIO_API = "https://azadx69x.is-a.dev/api/sing";
@@ -75,17 +77,19 @@ async function getInfo(url, isVideo) {
   const format = isVideo ? "360" : "mp3";
   const apiUrl = `${API_ENDPOINT}?url=${encodeURIComponent(url)}&format=${format}`;
 
+  // 1. Try Amir API
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await axios.get(apiUrl, { timeout: 45000, headers: { "User-Agent": "Mozilla/5.0" } });
+      const res = await axios.get(apiUrl, { timeout: 15000, headers: { "User-Agent": "Mozilla/5.0" } });
       const links = collectMediaLinks(res.data, isVideo);
-      if (links.length > 0) return { links, raw: res.data };
+      if (links.length > 0) return { type: 'api', links, raw: res.data };
     } catch (e) {
       if (attempt === 2) break;
       await new Promise(r => setTimeout(r, 2000));
     }
   }
 
+  // 2. Try Fallback APIs
   const fbBase = isVideo ? FALLBACK_VIDEO_API : FALLBACK_AUDIO_API;
   const fbQueries = [
     `${fbBase}?url=${encodeURIComponent(url)}`,
@@ -94,25 +98,34 @@ async function getInfo(url, isVideo) {
 
   for (const fbUrl of fbQueries) {
     try {
-      const res = await axios.get(fbUrl, { timeout: 35000, headers: { "User-Agent": "Mozilla/5.0" } });
+      const res = await axios.get(fbUrl, { timeout: 15000, headers: { "User-Agent": "Mozilla/5.0" } });
       const links = collectMediaLinks(res.data, isVideo);
-      if (links.length > 0) return { links, raw: res.data };
+      if (links.length > 0) return { type: 'api', links, raw: res.data };
     } catch (e) {}
   }
 
-  try {
-    const res = await axios.post(fbBase, { url, link: url }, {
-      timeout: 35000,
-      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" }
-    });
-    const links = collectMediaLinks(res.data, isVideo);
-    if (links.length > 0) return { links, raw: res.data };
-  } catch (e) {}
-
-  throw new Error("Kisi bhi API se download link nahi mila.");
+  // 3. Final Backup: Agar sari APIs fail ho jayen toh direct ytdl use karo
+  console.log("[Play] APIs failed, switching to @distube/ytdl-core backup.");
+  return { type: 'direct', url: url };
 }
 
-async function downloadFile(info, filePath) {
+async function downloadFile(info, filePath, isVideo) {
+  if (info.type === 'direct') {
+    // Direct Download via ytdl-core
+    return new Promise((resolve, reject) => {
+      const stream = ytdl(info.url, {
+        filter: isVideo ? "audioandvideo" : "audioonly",
+        quality: isVideo ? "highest" : "highestaudio",
+      });
+      const writer = fs.createWriteStream(filePath);
+      stream.pipe(writer);
+      writer.on("finish", resolve);
+      writer.on("error", reject);
+      stream.on("error", reject);
+    });
+  }
+
+  // API Download via Axios
   const sources = Array.isArray(info?.links) ? info.links : [];
   let lastErr;
 
@@ -169,10 +182,9 @@ async function deliverMedia(api, event, message, video, isVideo) {
     waitMsg = await api.sendMessage("📥 𝐋𝐢𝐧𝐤 𝐌𝐢𝐥 𝐆𝐚𝐲𝐚, 𝐃𝐨𝐰𝐧𝐥𝐨𝐚𝐝 𝐇𝐨 𝐑𝐚𝐡𝐚 𝐇𝐚𝐢...", threadID);
 
     const info = await getInfo(video.url, isVideo);
-    await downloadFile(info, filePath);
+    await downloadFile(info, filePath, isVideo);
 
     const fileSizeMB = fs.statSync(filePath).size / (1024 * 1024);
-    const directLink = info.links[0] || "";
 
     if (fileSizeMB > MAX_FILE_MB) {
       try { fs.unlinkSync(filePath); } catch (e) {}
@@ -185,7 +197,7 @@ async function deliverMedia(api, event, message, video, isVideo) {
         `     ⚠️ 𝐅𝐢𝐥𝐞 𝐓𝐨𝐨 𝐋𝐚𝐫𝐠𝐞 ⚠️\n` +
         `╰─────────────────────╯\n\n` +
         `📌 Size: ${fileSizeMB.toFixed(2)}MB (Limit: ${MAX_FILE_MB}MB)\n\n` +
-        `🔗 Direct Link:\n${directLink}`,
+        `👉 Bhai file bohot badi hai.`,
         threadID,
         messageID
       );
@@ -193,7 +205,7 @@ async function deliverMedia(api, event, message, video, isVideo) {
 
     const caption =
       `╭─────────────────────╮\n` +
-      `     ${isVideo ? "🎬 𝐕𝐢𝐝𝐞 ✨" : "🎵 𝐀𝐮𝐝𝐢 ✨"}\n` +
+      `     ${isVideo ? "🎬 𝐕𝐢𝐝𝐞𝐨 ✨" : "🎵 𝐀𝐮𝐝𝐢𝐨 ✨"}\n` +
       `╰─────────────────────╯\n\n` +
       `📝 Title : ${String(video.title || "Unknown").slice(0, 50)}\n` +
       `👤 Artist : ${video.author?.name || "Unknown"}\n` +
@@ -221,7 +233,9 @@ async function deliverMedia(api, event, message, video, isVideo) {
     }
     if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
     try { if (fs.existsSync(filePath)) fs.unlinkSync(filePath); } catch (e) {}
-    return replyFn(`❌ Failed: ${error.message}`);
+    
+    // FIX: Direct sendMessage use kiya taaki message pakka jaye
+    return api.sendMessage(`❌ Bhai download fail ho gaya.\nError: ${error.message}\n👉 Dobara try karein.`, threadID, messageID);
   }
 }
 
@@ -258,20 +272,23 @@ async function runPlay({ api, event, message, args = [] }) {
 
   if (!input) input = "mix";
 
-  if (YT_URL.test(input)) {
-    return deliverMedia(api, msg, message, { url: input, title: "YouTube Media", author: { name: "Unknown" } }, isVideo);
-  }
-
   try {
     if (api.setMessageReaction) api.setMessageReaction("⌛", messageID, () => {}, true);
-    await replyFn(`🔎 Bhai, "${input}" dhoondh raha hoon...`);
 
-    const r = await ytSearch(input);
-    const vids = ((r && r.videos) || []).filter(v => v && v.seconds > 0);
+    let bestMatch;
 
-    if (!vids.length) throw new Error("Kuch nahi mila.");
+    if (YT_URL.test(input)) {
+      await replyFn(`🔎 Link check kar raha hoon...`);
+      bestMatch = { url: input, title: "YouTube Media", author: { name: "Unknown" } };
+    } else {
+      await replyFn(`🔎 Bhai, "${input}" dhoondh raha hoon...`);
+      const r = await ytSearch(input);
+      const vids = ((r && r.videos) || []).filter(v => v && v.seconds > 0);
 
-    const bestMatch = vids[0];
+      if (!vids.length) throw new Error("Kuch nahi mila.");
+      bestMatch = vids[0];
+    }
+
     await deliverMedia(api, msg, message, bestMatch, isVideo);
 
   } catch (error) {
@@ -283,8 +300,8 @@ async function runPlay({ api, event, message, args = [] }) {
 module.exports = {
   config: {
     name: "play",
-    aliases: [],
-    version: "5.0.2",
+    aliases: ["song"],
+    version: "5.1.0",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     description: "Direct YouTube Audio/Video Downloader",
     usage: "play <song> | play video <song>",
@@ -312,4 +329,3 @@ module.exports = {
     markHandled(msg.messageID);
   }
 };
-    
