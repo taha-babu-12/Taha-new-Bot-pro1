@@ -1,202 +1,284 @@
 const fs = require("fs");
 const path = require("path");
 const axios = require("axios");
-const ytSearch = require("yt-search");
+const { execFile } = require("child_process");
 
-module.exports.config = {
+// ══════════════════════════════════════════════════════════════
+// CONFIGURATION & CONSTANTS
+// ══════════════════════════════════════════════════════════════
+const API_BASE = (process.env.MUSIC_API || "https://jabed-youtube-music-api-2.onrender.com").replace(/\/+$/, "");
+const MAX_DURATION = 15 * 60; 
+const MAX_SIZE = 25 * 1024 * 1024; 
+const API_TIMEOUT = 120000;
+const PICK_COUNT = 5;
+const MAX_TRIES = 3;
+const SC_MIN_SCORE = 0.4;
+const BIN_MAX_AGE = 3 * 24 * 3600 * 1000;
+const CACHE_DIR = path.join(__dirname, "cache");
+const YT_CACHE = path.join(CACHE_DIR, "ytdlp-cache");
+
+// Ensure cache directories exist
+if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
+if (!fs.existsSync(YT_CACHE)) fs.mkdirSync(YT_CACHE, { recursive: true });
+
+// Rotation map for songs
+const rotation = new Map();
+
+/* ══════════════════════════════════════════════════════════════
+   HELPERS
+   ══════════════════════════════════════════════════════════════ */
+function normalize(str) {
+    return String(str || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+}
+
+function similarity(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const m = a.length, n = b.length;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+        const cur = [i];
+        for (let j = 1; j <= n; j++) {
+            cur[j] = Math.min(
+                prev[j] + 1,
+                cur[j - 1] + 1,
+                prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+            );
+        }
+        prev = cur;
+    }
+    return 1 - prev[n] / Math.max(m, n);
+}
+
+function matchScore(item, query) {
+    const nq = normalize(query);
+    const title = normalize(item.title);
+    const artist = normalize(item.author && item.author.name);
+    let score = Math.max(
+        similarity(nq, title),
+        similarity(nq, title + artist),
+        similarity(nq, artist + title)
+    );
+    if (nq && title.includes(nq)) score = Math.max(score, 0.85);
+    return score;
+}
+
+function rankItems(items, query) {
+    return items
+        .map(v => ({ v, s: matchScore(v, query) }))
+        .sort((a, b) => b.s - a.s)
+        .map(x => x.v);
+}
+
+function toSeconds(d) {
+    if (d == null || d === "") return 0;
+    if (typeof d === "number") return d > 100000 ? Math.round(d / 1000) : d;
+    const s = String(d).trim();
+    if (/^\d+$/.test(s)) return toSeconds(Number(s));
+    const parts = s.split(":").map(Number);
+    if (parts.some(isNaN)) return 0;
+    return parts.reduce((acc, x) => acc * 60 + x, 0);
+}
+
+function idFromUrl(u) {
+    const m = String(u || "").match(/(?:v=|youtu\.be\/|\/shorts\/|\/embed\/)([\w-]{11})/);
+    return m ? m[1] : null;
+}
+
+function extractItems(data) {
+    let arr = Array.isArray(data) ? data : (data && (data.results || data.items || data.videos || data.data || data.result || data.songs)) || [];
+    if (!Array.isArray(arr)) arr = [];
+    return arr.map(x => {
+        if (!x || typeof x !== "object") return null;
+        const id = x.id || x.videoId || x.video_id || idFromUrl(x.url || x.link || x.webpage_url);
+        const authorRaw = x.author || x.channel || x.uploader || x.artist || "";
+        return {
+            id,
+            title: x.title || x.name || "",
+            author: { name: typeof authorRaw === "object" ? (authorRaw.name || "") : String(authorRaw) },
+            seconds: toSeconds(x.seconds ?? x.duration ?? x.lengthSeconds ?? x.duration_seconds)
+        };
+    }).filter(x => x && x.id && /^[\w-]{11}$/.test(String(x.id)));
+}
+
+async function apiSearch(query) {
+    const res = await axios.get(`${API_BASE}/api/search`, {
+        params: { q: query },
+        timeout: API_TIMEOUT
+    });
+    return extractItems(res.data);
+}
+
+function extFromType(ct) {
+    const t = String(ct || "").toLowerCase();
+    if (t.includes("mpeg") || t.includes("mp3")) return "mp3";
+    if (t.includes("mp4") || t.includes("m4a") || t.includes("aac")) return "m4a";
+    if (t.includes("webm")) return "webm";
+    if (t.includes("ogg") || t.includes("opus")) return "ogg";
+    if (t.includes("wav")) return "wav";
+    return "m4a";
+}
+
+async function apiDownloadAudio(videoId, base) {
+    const res = await axios.get(`${API_BASE}/api/stream`, {
+        params: { v: videoId, type: "audio" },
+        responseType: "arraybuffer",
+        timeout: API_TIMEOUT,
+        maxContentLength: MAX_SIZE * 2,
+        validateStatus: () => true
+    });
+
+    const ct = String(res.headers["content-type"] || "");
+    const buf = Buffer.from(res.data);
+
+    if (/json|text/i.test(ct)) {
+        let j = null;
+        try { j = JSON.parse(buf.toString("utf8")); } catch (_) { }
+        const link = j && (j.url || j.audioUrl || j.audio_url || j.downloadUrl || j.download_url || j.link);
+        if (res.status < 400 && typeof link === "string" && /^https?:\/\//i.test(link)) {
+            const r2 = await axios.get(link, {
+                responseType: "arraybuffer",
+                timeout: API_TIMEOUT,
+                maxContentLength: MAX_SIZE * 2,
+                headers: { "User-Agent": "Mozilla/5.0" }
+            });
+            const file = `${base}.${extFromType(r2.headers["content-type"])}`;
+            fs.writeFileSync(file, Buffer.from(r2.data));
+            return file;
+        }
+        throw new Error(j?.message || "API error");
+    }
+
+    const file = `${base}.${extFromType(ct)}`;
+    fs.writeFileSync(file, buf);
+    return file;
+}
+
+function cleanup(base) {
+    try {
+        const prefix = path.basename(base) + ".";
+        const files = fs.readdirSync(CACHE_DIR);
+        for (const f of files) {
+            if (f.startsWith(prefix)) fs.unlinkSync(path.join(CACHE_DIR, f));
+        }
+    } catch (_) { }
+}
+
+function convertToMp3(input, output) {
+    return new Promise(resolve => {
+        execFile("ffmpeg", ["-y", "-i", input, "-vn", "-acodec", "libmp3lame", "-b:a", "128k", output],
+            err => resolve(!err && fs.existsSync(output) && fs.statSync(output).size > 0)
+        );
+    });
+}
+
+async function deliver(api, threadID, messageID, base, rawPath) {
+    if (!fs.existsSync(rawPath) || fs.statSync(rawPath).size === 0) throw new Error("Downloaded file is empty.");
+    
+    const mp3Path = `${base}.mp3`;
+    const converted = rawPath.endsWith(".mp3") ? false : await convertToMp3(rawPath, mp3Path);
+    const sendPath = converted ? mp3Path : rawPath;
+
+    if (fs.statSync(sendPath).size > MAX_SIZE) throw new Error("File exceeds 25MB limit.");
+
+    return new Promise((resolve, reject) => {
+        api.sendMessage({
+            attachment: fs.createReadStream(sendPath)
+        }, threadID, (err) => {
+            if (err) reject(err);
+            else resolve();
+        }, messageID);
+    });
+}
+
+function rotKey(threadID, query) {
+    return `${threadID}|${String(query).toLowerCase().replace(/\s+/g, " ").trim()}`;
+}
+
+function planOrder(key, candidates) {
+    let st = rotation.get(key);
+    if (!st) {
+        if (rotation.size > 300) rotation.delete(rotation.keys().next().value);
+        st = { used: new Set(), last: null };
+        rotation.set(key, st);
+    }
+    let pool = candidates.filter(c => !st.used.has(c.id));
+    if (!pool.length) {
+        st.used.clear();
+        pool = candidates.filter(c => c.id !== st.last);
+        if (!pool.length) pool = candidates.slice();
+    }
+    const shuffled = pool.sort(() => Math.random() - 0.5);
+    return { st, order: [...shuffled] };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   COMMAND MODULE
+   ══════════════════════════════════════════════════════════════ */
+module.exports = {
+  config: {
     name: "music",
-    aliases: ["yt", "ytmusic"],
+    aliases: ["ms"],
     version: "1.0.0",
+    description: "Search and send the closest matching song as audio",
+    usage: "{prefix}music [song name]",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
-    description: "Download music from YouTube",
     hasPrefix: true,
-    permission: 'PUBLIC',
-    category: "MEDIA",
-    usages: "[url/song name]",
+    permission: "PUBLIC",
     cooldown: 5,
-};
+    category: "UTILITY"
+  },
 
-module.exports.run = async function ({ api, message, args }) {
-    const { threadID, messageID } = message;
+  run: async function({ api, message, args }) {
+    const { threadID, messageID, senderID } = message;
+    const query = args.join(" ").trim();
 
-    if (!args.length) {
-        return api.sendMessage("❌ Please enter a song name or YouTube URL.", threadID, messageID);
+    if (!query) {
+      return api.sendMessage("🎵 Please provide a song name.\nExample: #music believer", threadID, messageID);
     }
-
-    const apiKey = global.config.apiKeys?.priyanshuApi;
-    if (!apiKey) {
-        return api.sendMessage("❌ API key not found in config.", threadID, messageID);
-    }
-
-    const input = args.join(" ");
-    let videoUrl = input;
-    let videoTitle = "";
-    let videoDetails = {};
-    let searchingMessageInfo = null;
 
     try {
-        // Check if input is a YouTube URL (supports shorts, mobile, youtu.be, etc.)
-        const isUrl = /^(https?:\/\/)?(www\.|m\.)?(youtube\.com|youtu\.be)(\/|$)/.test(input);
+      api.setMessageReaction("⏳", messageID);
+      
+      const items = await apiSearch(query);
+      if (!items || items.length === 0) {
+        api.setMessageReaction("❌", messageID);
+        return api.sendMessage("❌ No songs found.", threadID, messageID);
+      }
 
-        if (!isUrl) {
-            searchingMessageInfo = await api.sendMessage(`🔍 Searching for: ${input}...`, threadID, messageID);
-            const searchResult = await ytSearch(input);
-            if (!searchResult || !searchResult.videos.length) {
-                return api.sendMessage("❌ Song not found on YouTube.", threadID, messageID);
-            }
-            const video = searchResult.videos[0];
-            videoUrl = video.url;
-            videoTitle = video.title;
-            videoDetails = {
-                duration: video.duration.timestamp,
-                views: video.views,
-                author: video.author.name,
-                ago: video.ago,
-            };
-        } else {
-            searchingMessageInfo = await api.sendMessage(`🔍 Processing URL...`, threadID, messageID);
-            // Even for URL, try to get details if possible, but basic yt-search on URL might not work the same.
-            // We can try to search the URL to get details or just proceed.
-            // For now, if it's a URL, we might miss some details unless we fetch them.
-            // Let's try to fetch details using the video ID if possible, or just skip extra details for URL input to keep it simple/fast.
-            // Or we can use yt-search with the URL which usually works.
-            try {
-                // Extract video ID from various YouTube URL formats
-                // Supports: youtube.com/watch?v=ID, youtu.be/ID, youtube.com/shorts/ID, youtube.com/embed/ID, youtube.com/v/ID
-                const videoIdMatch = input.match(/(?:youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/|v\/)|youtu\.be\/)([0-9A-Za-z_-]{11})/);
-                if (videoIdMatch) {
-                    const videoId = videoIdMatch[1];
-                    videoUrl = `https://www.youtube.com/watch?v=${videoId}`; // Normalize URL for API
-                    const searchResult = await ytSearch({ videoId: videoId });
-                    if (searchResult) {
-                        videoTitle = searchResult.title;
-                        videoDetails = {
-                            duration: searchResult.duration.timestamp,
-                            views: searchResult.views,
-                            author: searchResult.author.name,
-                            ago: searchResult.ago,
-                        };
-                    }
-                }
-            } catch (e) {
-                // Ignore error fetching details for URL
-            }
-        }
+      const shortItems = items.filter(v => v.seconds > 0 && v.seconds <= MAX_DURATION);
+      const candidates = rankItems(shortItems.length ? shortItems : items, query).slice(0, PICK_COUNT);
 
-        // Call the API
-        const apiUrl = "https://priyanshuapi.qzz.io/api/runner/youtube-downloader-v2/download";
-        const response = await axios.post(
-            apiUrl,
-            {
-                link: videoUrl,
-                format: "mp3",
-                videoQuality: "360",
-            },
-            {
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    "Content-Type": "application/json",
-                },
-            }
-        );
+      const key = rotKey(threadID, query);
+      const { st, order } = planOrder(key, candidates);
 
-        if (!response.data || !response.data.success || !response.data.data) {
-            if (searchingMessageInfo) api.unsendMessage(searchingMessageInfo.messageID);
-            return api.sendMessage("❌ Failed to generate download link.", threadID, messageID);
-        }
+      let lastError = null;
 
-        const { downloadUrl, title, filename } = response.data.data;
-        const finalTitle = videoTitle || title || "Unknown Title";
-
-        // Check file size using HEAD request
+      for (const item of order.slice(0, MAX_TRIES)) {
+        const base = path.join(CACHE_DIR, `music_${Date.now()}_${senderID}`);
         try {
-            const headResponse = await axios.head(downloadUrl);
-            const contentLength = headResponse.headers["content-length"];
-            if (contentLength && parseInt(contentLength) > 30 * 1024 * 1024) {
-                if (searchingMessageInfo) api.unsendMessage(searchingMessageInfo.messageID);
-                return api.sendMessage("❌ File size exceeds 30MB limit.", threadID, messageID);
-            }
-        } catch (headError) {
-            console.error("Error checking file size:", headError);
-            // Proceeding if HEAD fails, assuming size is okay or will fail later
+          const rawPath = await apiDownloadAudio(item.id, base);
+          await deliver(api, threadID, messageID, base, rawPath);
+          
+          st.used.add(item.id);
+          st.last = item.id;
+          
+          api.setMessageReaction("🎵", messageID);
+          cleanup(base);
+          return; // Success
+        } catch (err) {
+          lastError = err;
+          cleanup(base);
         }
+      }
 
-        // Format views
-        const formattedViews = videoDetails.views ? new Intl.NumberFormat('en-US', { notation: "compact", compactDisplay: "short" }).format(videoDetails.views) : "N/A";
-
-        // Send info message
-        let infoMsg = `🎵 Title: ${finalTitle}\n`;
-        if (videoDetails.duration) infoMsg += `⏱ Duration: ${videoDetails.duration}\n`;
-        if (videoDetails.author) infoMsg += `👤 Artist: ${videoDetails.author}\n`;
-        if (videoDetails.views) infoMsg += `👀 Views: ${formattedViews}\n`;
-        if (videoDetails.ago) infoMsg += `📅 Uploaded: ${videoDetails.ago}\n`;
-        infoMsg += `🔗 Source: ${videoUrl}\n`;
-        infoMsg += `📥 Download Link: ${downloadUrl}\n`;
-        infoMsg += `⏳ Downloading...`;
-
-        api.sendMessage(infoMsg, threadID, () => {
-            if (searchingMessageInfo) {
-                api.unsendMessage(searchingMessageInfo.messageID);
-            }
-        });
-
-        // Download file
-        const tempDir = path.join(__dirname, "temporary");
-        if (!fs.existsSync(tempDir)) {
-            fs.mkdirSync(tempDir, { recursive: true });
-        }
-
-        // Sanitize filename
-        const safeFilename = (filename || `${Date.now()}.mp3`).replace(/[^a-zA-Z0-9.-]/g, "_");
-        const filePath = path.join(tempDir, safeFilename);
-
-        const writer = fs.createWriteStream(filePath);
-        const downloadResponse = await axios({
-            method: "GET",
-            url: downloadUrl,
-            responseType: "stream",
-        });
-
-        downloadResponse.data.pipe(writer);
-
-        writer.on("finish", () => {
-            // Verify file is not empty before sending
-            fs.stat(filePath, (statErr, stats) => {
-                if (statErr || !stats || stats.size === 0) {
-                    console.error("[music] Temp file is empty or unreadable, skipping send:", filePath, statErr);
-                    api.sendMessage("❌ Download failed (empty file). Please try again.", threadID, messageID);
-                    return fs.unlink(filePath, () => { });
-                }
-
-                // Send the file
-                api.sendMessage(
-                    {
-                        body: `🎧 ${finalTitle}`,
-                        attachment: fs.createReadStream(filePath),
-                    },
-                    threadID,
-                    (err) => {
-                        if (err) {
-                            console.error("Error sending file:", err);
-                            api.sendMessage("❌ Failed to send audio file.", threadID, messageID);
-                        }
-                        // Delete file after sending (or attempting to send)
-                        fs.unlink(filePath, (unlinkErr) => {
-                            if (unlinkErr) console.error("Error deleting temp file:", unlinkErr);
-                        });
-                    }
-                );
-            });
-        });
-
-        writer.on("error", (err) => {
-            console.error("Error downloading file:", err);
-            api.sendMessage("❌ Failed to download the file.", threadID, messageID);
-            fs.unlink(filePath, () => { }); // Clean up partial file
-        });
+      api.setMessageReaction("❌", messageID);
+      return api.sendMessage(`❌ Failed to download song: ${lastError?.message || "Unknown error"}`, threadID, messageID);
 
     } catch (error) {
-        console.error("Error in musicv4 command:", error);
-        api.sendMessage("❌ An error occurred while processing your request.", threadID, messageID);
+      global.logger.error(`Error in music command: ${error.message}`);
+      api.setMessageReaction("❌", messageID);
+      return api.sendMessage("❌ An error occurred while processing your request.", threadID, messageID);
     }
+  }
 };
