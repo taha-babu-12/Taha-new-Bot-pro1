@@ -46,13 +46,26 @@ function isReplyToBot(api, message) {
   return String(replySender) === String(botID);
 }
 
+function isStandaloneBotWord(text) {
+  const clean = String(text || "").replace(/^[*./!#-]+/, "").trim();
+  return /^bot\s*[.!?]*$/i.test(clean);
+}
+
 function shouldTrigger(api, message) {
   const body = String(message?.body || "").trim();
   if (!body) return false;
   if (isReplyToBot(api, message)) return true;
 
   const withoutSymbol = body.replace(/^[*./!#-]+/, "").trim();
-  return TRIGGER_WORDS.some((w) => new RegExp(`\\b${w}\\b`, "i").test(withoutSymbol));
+
+  // Sirf akela "bot" likha ho to dewani ignore karegi
+  if (isStandaloneBotWord(withoutSymbol)) return false;
+
+  // "dewani" kisi bhi form me ho ya "bot" ke saath kuch likha ho to trigger hoga
+  const hasDewani = /\bdewani\b/i.test(withoutSymbol);
+  const hasBotWithText = /\bbot\b/i.test(withoutSymbol) && !isStandaloneBotWord(withoutSymbol);
+
+  return hasDewani || hasBotWithText;
 }
 
 function cleanupHandledMap() {
