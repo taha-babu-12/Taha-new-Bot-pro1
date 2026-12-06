@@ -52,9 +52,9 @@
     "enabled": false,
     "checkIntervalMinutes": 1
   },
-  "unsendReaction": "🖤",
+  "unsendReaction": "👍",
   "apiKeys": {
-    "priyanshuApi": "apim_8XQEWCNAHxXj4_aaCjgk4vQqfayTkRCBjUb9jMBVheI"
+    "priyanshuApi": "apim_16fX5oD1He6S_7i4gsCQHuuuWwuj0ouzBqP7L8KBn1E"
   },
   "facebookToken": "",
   "spamBanSettings": {
