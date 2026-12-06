@@ -5,6 +5,8 @@ const path = require("path");
 const { pipeline } = require("stream/promises");
 const { Transform } = require("stream");
 
+const RESPONSE_DELAY_MS = 1200;
+const handledMessages = new Map();
 const chatMemory = {};
 
 const AI_BASE_URL = "https://taha-ai-api-4o67.onrender.com";
@@ -29,6 +31,49 @@ function getBotID(api) {
   if (global.GoatBot && global.GoatBot.botID) return String(global.GoatBot.botID);
   if (global.client && global.client.botID) return String(global.client.botID);
   return null;
+}
+
+function isReplyToBot(api, message) {
+  if (!message || !message.messageReply) return false;
+  const botID = getBotID(api);
+  const replySender =
+    message.messageReply.senderID ||
+    message.messageReply.sender_id ||
+    message.messageReply.author ||
+    message.messageReply.userID ||
+    "";
+  if (!botID || !replySender) return Boolean(message.messageReply);
+  return String(replySender) === String(botID);
+}
+
+function shouldTrigger(api, message) {
+  const body = String(message?.body || "").trim();
+  if (!body) return false;
+  if (isReplyToBot(api, message)) return true;
+
+  const withoutSymbol = body.replace(/^[*./!#-]+/, "").trim();
+  return TRIGGER_WORDS.some((w) => new RegExp(`^${w}\\b`, "i").test(withoutSymbol));
+}
+
+function cleanupHandledMap() {
+  const now = Date.now();
+  for (const [key, timestamp] of handledMessages.entries()) {
+    if (now - timestamp > 5 * 60 * 1000) {
+      handledMessages.delete(key);
+    }
+  }
+}
+
+function markHandled(messageID) {
+  if (!messageID) return;
+  handledMessages.set(messageID, Date.now());
+  cleanupHandledMap();
+}
+
+function wasHandled(messageID) {
+  if (!messageID) return false;
+  cleanupHandledMap();
+  return handledMessages.has(messageID);
 }
 
 function sendMsg(api, content, threadID, messageID) {
@@ -58,10 +103,11 @@ async function removeFile(p) {
   }
 }
 
-async function getUserName(api, event, usersData) {
+async function getUserName(api, message, usersData) {
+  const senderID = message.senderID;
   try {
     if (usersData && usersData.getName) {
-      const name = await usersData.getName(event.senderID);
+      const name = await usersData.getName(senderID);
       if (name) return name;
     }
   } catch (e) {}
@@ -69,18 +115,18 @@ async function getUserName(api, event, usersData) {
   try {
     if (api && api.getUserInfo) {
       const info = await new Promise((resolve) => {
-        api.getUserInfo(event.senderID, (err, data) => {
+        api.getUserInfo(senderID, (err, data) => {
           if (err) return resolve(null);
           resolve(data);
         });
       });
-      if (info && info[event.senderID] && info[event.senderID].name) {
-        return info[event.senderID].name;
+      if (info && info[senderID] && info[senderID].name) {
+        return info[senderID].name;
       }
     }
   } catch (e) {}
 
-  return "User_" + String(event.senderID).slice(-6);
+  return "User_" + String(senderID).slice(-6);
 }
 
 function extractReply(data) {
@@ -152,8 +198,8 @@ function isYouTubeUrl(text) {
   return /(youtube\.com|youtu\.be)/i.test(text);
 }
 
-async function downloadAudio(api, event, query) {
-  const { threadID, messageID, senderID } = event;
+async function downloadAudio(api, message, query) {
+  const { threadID, messageID, senderID } = message;
   const cacheDir = path.join(__dirname, "cache");
   await fs.ensureDir(cacheDir);
   let filePath = null;
@@ -196,8 +242,8 @@ async function downloadAudio(api, event, query) {
   }
 }
 
-async function downloadVideo(api, event, query) {
-  const { threadID, messageID, senderID } = event;
+async function downloadVideo(api, message, query) {
+  const { threadID, messageID, senderID } = message;
   const cacheDir = path.join(__dirname, "cache");
   await fs.ensureDir(cacheDir);
   let filePath = null;
@@ -240,12 +286,12 @@ async function downloadVideo(api, event, query) {
   }
 }
 
-async function handleAI(api, event, userMsg, usersData) {
-  const { threadID, messageID, senderID } = event;
+async function handleAI(api, message, userMsg, usersData) {
+  const { threadID, messageID, senderID } = message;
 
   if (api.setMessageReaction) api.setMessageReaction("❤️", messageID, () => {}, true);
 
-  const userName = await getUserName(api, event, usersData);
+  const userName = await getUserName(api, message, usersData);
 
   chatMemory[threadID] = chatMemory[threadID] || {};
   chatMemory[threadID][senderID] = chatMemory[threadID][senderID] || [];
@@ -299,77 +345,68 @@ Dewani:`;
   }
 }
 
-async function processMessage(api, event, text, usersData) {
-  let cleanedMsg = (text || "").replace(/^[*./!#-]+/, "").trim();
+async function sendReply({ api, message, usersData, customText }) {
+  if (!message) return;
+  const botID = getBotID(api);
+  if (botID && String(message.senderID) === String(botID)) return;
 
+  const { messageID, body } = message;
+  if (wasHandled(messageID)) return;
+
+  const rawInput = typeof customText === "string" ? customText : String(body || "");
+  if (!customText && !shouldTrigger(api, message)) return;
+
+  markHandled(messageID);
+
+  let cleanedMsg = rawInput.replace(/^[*./!#-]+/, "").trim();
   TRIGGER_WORDS.forEach((w) => {
-    const reg = new RegExp(`^${w}[\\s,!.?:-]*`, "gi");
-    cleanedMsg = cleanedMsg.replace(reg, "");
+    cleanedMsg = cleanedMsg.replace(new RegExp(`^${w}[\\s,!.?:-]*`, "gi"), "");
   });
   cleanedMsg = cleanedMsg.trim();
 
-  const isVideoReq = /\b(video|vdo|mp4)\b/i.test(cleanedMsg);
-  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(cleanedMsg);
+  const finalQueryOrText = cleanedMsg || rawInput.trim();
+  const isVideoReq = /\b(video|vdo|mp4)\b/i.test(finalQueryOrText);
+  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(finalQueryOrText);
 
-  if ((isVideoReq || isAudioReq || isYouTubeUrl(cleanedMsg)) && cleanedMsg.length > 3) {
-    let query = cleanedMsg.replace(/\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|dewani|bot|babu|baby|bby|jan|simi)\b/gi, "").trim();
-    if (isYouTubeUrl(cleanedMsg)) query = cleanedMsg;
+  if ((isVideoReq || isAudioReq || isYouTubeUrl(finalQueryOrText)) && finalQueryOrText.length > 3) {
+    let query = finalQueryOrText
+      .replace(/\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|dewani|bot|babu|baby|bby|jan|simi)\b/gi, "")
+      .trim();
+    if (isYouTubeUrl(finalQueryOrText)) query = finalQueryOrText;
 
     if (query) {
-      if (isVideoReq) {
-        return downloadVideo(api, event, query);
-      } else {
-        return downloadAudio(api, event, query);
-      }
+      if (isVideoReq) return downloadVideo(api, message, query);
+      return downloadAudio(api, message, query);
     }
   }
 
-  return handleAI(api, event, cleanedMsg || text, usersData);
+  return handleAI(api, message, finalQueryOrText, usersData);
 }
 
 module.exports = {
   config: {
     name: "dewani",
-    aliases: [],
-    version: "31.0.7",
+    description: "Dewani AI Girlfriend + YouTube Downloader (No-Prefix + Reply Trigger)",
+    usage: "dewani <message | song/video name> (or reply to bot)",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
-    countDown: 2,
-    role: 0,
-    description: {
-      en: "Dewani — Full Working AI Bot + YT Downloader",
-      ur: "Dewani — Mukammal AI Bot aur YouTube Downloader"
-    },
-    category: "ai",
-    guide: {
-      en: "{pn} <message | song/video name>",
-      ur: "{pn} <paigham | gane ya video ka naam>"
-    }
+    hasPrefix: false,
+    permission: "PUBLIC",
+    cooldown: 2,
+    category: "FUN"
   },
 
-  async onStart({ api, event, args, usersData }) {
-    const botID = getBotID(api);
-    if (botID && String(event.senderID) === String(botID)) return;
-    return processMessage(api, event, args.join(" "), usersData);
+  run: async function ({ api, message, args, usersData }) {
+    const text = args && args.length > 0 ? args.join(" ") : message?.body;
+    return sendReply({ api, message, usersData, customText: text });
   },
 
-  async onChat({ api, event, usersData }) {
-    if (!event || !event.body) return;
+  handleEvent: async function ({ api, message, event, usersData }) {
+    const msg = message || event;
+    if (!msg?.body || wasHandled(msg.messageID)) return;
+    if (!shouldTrigger(api, msg)) return;
 
-    const botID = getBotID(api);
-    if (botID && String(event.senderID) === String(botID)) return;
-
-    const body = String(event.body).trim();
-    const withoutSymbol = body.replace(/^[*./!#-]+/, "").trim();
-
-    const isReplyToBot = Boolean(
-      event.messageReply &&
-      (!botID || String(event.messageReply.senderID || event.messageReply.author || "") === String(botID))
-    );
-
-    const hasDewaniTrigger = /^dewani\b/i.test(withoutSymbol);
-
-    if (isReplyToBot || hasDewaniTrigger) {
-      return processMessage(api, event, body, usersData);
-    }
+    await new Promise((resolve) => setTimeout(resolve, RESPONSE_DELAY_MS));
+    if (wasHandled(msg.messageID)) return;
+    return sendReply({ api, message: msg, usersData });
   }
 };
