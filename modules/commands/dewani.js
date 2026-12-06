@@ -1,5 +1,5 @@
 /**
- * Dewani Command - NOPREFIX AI Girlfriend + YouTube Downloader
+ * Dewani Command - AI Girlfriend + YouTube Downloader (No-Prefix + Reply Trigger)
  * Credits: Priyansh Rajpoot
  */
 
@@ -29,6 +29,19 @@ const TRIGGER_WORDS = ["dewani", "bot"];
 /* ─────────────────────────────────────────────
  * HELPERS
  * ───────────────────────────────────────────── */
+function getBotID(api) {
+  if (api && typeof api.getCurrentUserID === "function") {
+    return String(api.getCurrentUserID());
+  }
+  if (global.client && global.client.botID) {
+    return String(global.client.botID);
+  }
+  if (global.data && global.data.botID) {
+    return String(global.data.botID);
+  }
+  return null;
+}
+
 function sendMsg(api, content, threadID, messageID) {
   return new Promise((resolve) => {
     api.sendMessage(content, threadID, (err, info) => resolve(info), messageID);
@@ -299,22 +312,23 @@ Dewani:`;
  * MAIN PROCESSOR
  * ───────────────────────────────────────────── */
 async function processMessage(api, message, text) {
-  let cleanedMsg = text;
+  let cleanedMsg = (text || "").trim();
 
-  TRIGGER_WORDS.forEach(w => {
-    const reg = new RegExp(`^${w}[\\s,!.?:-]*`, "gi");
-    cleanedMsg = cleanedMsg.replace(reg, "");
+  TRIGGER_WORDS.forEach((w) => {
+    const reg = new RegExp(`\\b${w}\\b[:,.!?-]*`, "gi");
+    cleanedMsg = cleanedMsg.replace(reg, " ");
   });
-  cleanedMsg = cleanedMsg.trim();
+  cleanedMsg = cleanedMsg.replace(/\s+/g, " ").trim();
 
-  const isVideoReq = /\b(video|vdo|mp4)\b/i.test(cleanedMsg);
-  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(cleanedMsg);
+  const effectiveText = cleanedMsg || (text || "").trim();
+  const isVideoReq = /\b(video|vdo|mp4)\b/i.test(effectiveText);
+  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(effectiveText);
 
-  if ((isVideoReq || isAudioReq || isYouTubeUrl(cleanedMsg)) && cleanedMsg.length > 3) {
-    let query = cleanedMsg
+  if ((isVideoReq || isAudioReq || isYouTubeUrl(effectiveText)) && effectiveText.length > 3) {
+    let query = effectiveText
       .replace(/\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|dewani|bot|babu|baby|bby|jan|simi)\b/gi, "")
       .trim();
-    if (isYouTubeUrl(cleanedMsg)) query = cleanedMsg;
+    if (isYouTubeUrl(effectiveText)) query = effectiveText;
 
     if (query) {
       if (isVideoReq) return downloadVideo(api, message, query);
@@ -322,91 +336,61 @@ async function processMessage(api, message, text) {
     }
   }
 
-  return handleAI(api, message, cleanedMsg || text);
+  return handleAI(api, message, effectiveText);
+}
+
+function shouldTrigger(api, message, rawText) {
+  const botID = getBotID(api);
+  if (!rawText) return false;
+
+  // 1) Kisi ne bot ke message ka reply kiya ho
+  const isReplyToBot = Boolean(
+    botID &&
+    message.messageReply &&
+    String(message.messageReply.senderID) === botID
+  );
+
+  // 2) Message me "bot" ya "dewani" word ho (e.g. "bot kasa ho", "dewani hi")
+  const hasTriggerWord = TRIGGER_WORDS.some((w) =>
+    new RegExp(`\\b${w}\\b`, "i").test(rawText)
+  );
+
+  return isReplyToBot || hasTriggerWord;
 }
 
 /* ─────────────────────────────────────────────
- * MODULE EXPORT — NOPREFIX ONLY
+ * MODULE EXPORT (help.js / Mirai / GoatBot style)
  * ───────────────────────────────────────────── */
 module.exports = {
   config: {
-    name: 'dewani',
+    name: "dewani",
     aliases: [],
-    description: 'Dewani — Noprefix AI Girlfriend + YT Downloader',
-    usage: 'reply to bot | bot <text> | dewani <text>',
+    description: "Dewani — Full Working AI Bot + YT Downloader (No Prefix)",
+    usage: "dewani <message | song/video name> (or reply to bot)",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     hasPrefix: false,
-    permission: 'PUBLIC',
+    permission: "PUBLIC",
     cooldown: 2,
-    category: 'FUN'
+    category: "FUN"
   },
 
-  /**
-   * NOPREFIX handler — har message pe chalta hai lekin filter karta hai
-   * Trigger hoga jab:
-   *   1. User bot ke kisi message ko reply kare
-   *   2. Message "bot <kuch>" se start ho (bot ke baad text ho)
-   *   3. Message "dewani <kuch>" se start ho
-   * Skip hoga jab:
-   *   - Sirf "bot" likha ho (bot.js handle karega)
-   *   - Prefix se start ho (baqi commands handle karenge)
-   *   - Bot khud ka message ho
-   */
-  onChat: async function ({ api, event }) {
-    try {
-      if (!event || !event.body) return;
+  handleEvent: async function ({ api, event }) {
+    const message = event;
+    const botID = getBotID(api);
+    if (!message || !message.body) return;
+    if (botID && String(message.senderID) === botID) return;
 
-      const botID =
-        (api.getCurrentUserID && api.getCurrentUserID()) ||
-        (global.client && global.client.botID) ||
-        (global.GoatBot && global.GoatBot.botID);
+    const rawText = String(message.body).trim();
+    if (!shouldTrigger(api, message, rawText)) return;
 
-      // Bot ke apne messages ignore karo
-      if (botID && String(event.senderID) === String(botID)) return;
+    return processMessage(api, message, rawText);
+  },
 
-      const body = event.body.trim();
-      if (!body) return;
+  run: async function ({ api, message, args }) {
+    const botID = getBotID(api);
+    if (botID && String(message.senderID) === botID) return;
 
-      // Prefix commands skip karo (baqi commands handle karenge)
-      const prefix =
-        (global.config && global.config.prefix) ||
-        (global.GoatBot && global.GoatBot.config && global.GoatBot.config.prefix) ||
-        ".";
-      if (body.startsWith(prefix)) return;
-
-      // 1. Bot ke message ka reply?
-      const isReplyToBot =
-        event.type === "message_reply" &&
-        (String(event.messageReply && event.messageReply.senderID) === String(botID) ||
-         String(event.messageReply && event.messageReply.author) === String(botID));
-
-      // 2. Trigger word ke baad actual text?
-      let startsWithTrigger = false;
-      for (const word of TRIGGER_WORDS) {
-        const reg = new RegExp(`^${word}\\b`, "i");
-        if (reg.test(body)) {
-          const textAfterTrigger = body
-            .replace(reg, "")
-            .replace(/^[\s,!.?:-]+/, "")
-            .trim();
-          if (textAfterTrigger.length > 0) {
-            startsWithTrigger = true;
-          }
-          break;
-        }
-      }
-
-      if (isReplyToBot || startsWithTrigger) {
-        const message = {
-          threadID: event.threadID,
-          messageID: event.messageID,
-          senderID: event.senderID,
-          author: event.author
-        };
-        return processMessage(api, message, body);
-      }
-    } catch (e) {
-      console.error("[dewani onChat Error]", e.message);
-    }
+    const text = (args && args.length > 0) ? args.join(" ") : (message && message.body) || "";
+    return processMessage(api, message, text);
   }
 };
