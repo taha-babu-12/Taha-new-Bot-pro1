@@ -17,7 +17,7 @@ const YT_SEARCH = "https://azadx69x.is-a.dev/api/youtube-search";
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const OWNER_TAG = "»»𝐎𝐖𝐍𝐄𝐑««★™  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
 const CREDIT_TAG = "»»𝐂𝐑𝐄𝐃𝐈𝐓««  »»𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭««";
-const TRIGGER_WORDS = ["dewani", "bot"];
+const TRIGGER_WORDS = ["dewani"];
 
 function getBotID(api) {
   try {
@@ -331,8 +331,7 @@ module.exports = {
   config: {
     name: "dewani",
     aliases: [],
-    version: "31.0.6",
-    author: "TAHA KHAN",
+    version: "31.0.7",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     countDown: 2,
     role: 0,
@@ -362,17 +361,14 @@ module.exports = {
     const body = String(event.body).trim();
     const withoutSymbol = body.replace(/^[*./!#-]+/, "").trim();
 
-    const hasReply = Boolean(event.messageReply);
-    const replySender = event.messageReply
-      ? String(event.messageReply.senderID || event.messageReply.author || "")
-      : "";
-    const isReplyToBot = hasReply && (!botID || !replySender || replySender === String(botID));
-
-    const hasTrigger = TRIGGER_WORDS.some((w) =>
-      new RegExp(`\\b${w}\\b`, "i").test(withoutSymbol)
+    const isReplyToBot = Boolean(
+      event.messageReply &&
+      (!botID || String(event.messageReply.senderID || event.messageReply.author || "") === String(botID))
     );
 
-    if (isReplyToBot || hasTrigger) {
+    const hasDewaniTrigger = /^dewani\b/i.test(withoutSymbol);
+
+    if (isReplyToBot || hasDewaniTrigger) {
       return processMessage(api, event, body, usersData);
     }
   }
