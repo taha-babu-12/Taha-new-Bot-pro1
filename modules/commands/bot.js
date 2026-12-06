@@ -10,7 +10,7 @@ let repliesCache = null;
 
 function shouldTrigger(body = "") {
   if (!body) return false;
-  return /\bbot\b/i.test(body);
+  return /^\s*bot\s*[.!?]*\s*$/i.test(String(body));
 }
 
 function cleanupHandledMap() {
@@ -82,8 +82,8 @@ async function sendReply({ api, message }) {
 module.exports = {
   config: {
     name: "bot",
-    description: "Quick reply when someone says bot",
-    usage: "",
+    description: "Reply only when someone says exact word bot",
+    usage: "bot",
     credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     hasPrefix: false,
     permission: "PUBLIC",
