@@ -9,7 +9,7 @@ module.exports = {
     version: "1.0.0",
     description: "Search and download TikTok videos via Nexray API",
     usage: "{prefix}tiktok2 [search query / link]",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "PUBLIC",
     cooldown: 5,
