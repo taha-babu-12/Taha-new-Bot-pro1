@@ -18,7 +18,7 @@ const YT_SEARCH = "https://azadx69x.is-a.dev/api/youtube-search";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const OWNER_TAG = "»»𝐎𝐖𝐍𝐄𝐑««★™  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
-const CREDIT_TAG = "»»𝐂𝐑𝐄𝐃𝐈𝐓««  »»𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭««";
+const CREDIT_TAG = "»»𝐂𝐑𝐄𝐃𝐈𝐓««  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
 const TRIGGER_WORDS = ["dewani", "bot"];
 
 function getBotID(api) {
@@ -474,7 +474,7 @@ module.exports = {
     name: "dewani",
     description: "Dewani AI Girlfriend + YouTube Downloader (No-Prefix + Reply Trigger)",
     usage: "dewani <message | song/video name> (or reply to bot)",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: false,
     permission: "PUBLIC",
     cooldown: 2,
