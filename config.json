@@ -1,75 +1,75 @@
-{
-  "mongoURI": "mongodb+srv://bothot786_db_user:46ms9JOwE28hzVtl@cluster0.pfuswls.mongodb.net/?appName=Cluster0",
-  "appstateSyncMinutes": 10,
-  "ownerID": "61590284352509",
-  "adminIDs": [
-    "615972875360",
-    "ADMIN_ID_2"
-  ],
-  "supportIDs": [
-    "61590284352509",
-    "SUPPORT_ID_2"
-  ],
-  "adminInboxThreadID": "61590284352509",
-  "prefix": "*",
-  "fcaOptions": {
-    "forceLogin": false,
-    "updatePresence": true,
-    "listenEvents": true,
-    "logLevel": "silent",
-    "selfListen": false,
-    "autoMarkRead": false,
-    "autoMarkDelivery": false,
-    "online": true,
-    "emitReady": false,
-    "autoReconnect": true,
-    "userAgent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 CrKey/1.54.250320"
-  },
-  "botNickname": "↱🤍🩷𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍♡",
-  "commandEnabled": true,
-  "eventEnabled": true,
-  "announceImageChange": true,
-  "announceNameChange": true,
-  "announceNicknameChange": true,
-  "debug": false,
-  "logsEnabled": true,
-  "disabledCommands": [
-    "imagine3"
-  ],
-  "server": {
-    "enabled": true,
-    "port": 4000,
-    "autoUptimeMonitoring": true
-  },
-  "serverUrl": "http://localhost:4000",
-  "spamBan": {
-    "enabled": true,
-    "maxCommands": 10,
-    "timeWindowMinutes": 1,
-    "banDurationHours": 24
-  },
-  "autosend": {
-    "enabled": false,
-    "checkIntervalMinutes": 1
-  },
-  "unsendReaction": "👍",
-  "apiKeys": {
-    "priyanshuApi": "apim_16fX5oD1He6S_7i4gsCQHuuuWwuj0ouzBqP7L8KBn1E"
-  },
-  "facebookToken": "",
-  "spamBanSettings": {
-    "enabled": true,
-    "maxCommands": 10,
-    "timeWindow": 60000,
-    "banDuration": 86400000
-  },
-  "adminOnlyMode": {
-    "global": false,
-    "mode": "public"
-  },
-  "github": {
-    "token": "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",
-    "owner": "tahachandia331_db_user",
-    "repo": "https://github.com/bothot786-code/Taha-new-Bot-pro1"
-  }
-}
+‎{
+‎  "mongoURI": "mongodb+srv://bothot786_db_user:46ms9JOwE28hzVtl@cluster0.pfuswls.mongodb.net/?appName=Cluster0",
+‎  "appstateSyncMinutes": 10,
+‎  "ownerID": "61590284352509",
+‎  "adminIDs": [
+‎    "615972875360",
+‎    "ADMIN_ID_2"
+‎  ],
+‎  "supportIDs": [
+‎    "61590284352509",
+‎    "SUPPORT_ID_2"
+‎  ],
+‎  "adminInboxThreadID": "61590284352509",
+‎  "prefix": "*",
+‎  "fcaOptions": {
+‎    "forceLogin": false,
+‎    "updatePresence": true,
+‎    "listenEvents": true,
+‎    "logLevel": "silent",
+‎    "selfListen": false,
+‎    "autoMarkRead": false,
+‎    "autoMarkDelivery": false,
+‎    "online": true,
+‎    "emitReady": false,
+‎    "autoReconnect": true,
+‎    "userAgent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 CrKey/1.54.250320"
+‎  },
+‎  "botNickname": "↱🤍🩷𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍♡",
+‎  "commandEnabled": true,
+‎  "eventEnabled": true,
+‎  "announceImageChange": true,
+‎  "announceNameChange": true,
+‎  "announceNicknameChange": true,
+‎  "debug": false,
+‎  "logsEnabled": true,
+‎  "disabledCommands": [
+‎    "imagine3"
+‎  ],
+‎  "server": {
+‎    "enabled": true,
+‎    "port": 4000,
+‎    "autoUptimeMonitoring": true
+‎  },
+‎  "serverUrl": "http://localhost:4000",
+‎  "spamBan": {
+‎    "enabled": true,
+‎    "maxCommands": 10,
+‎    "timeWindowMinutes": 1,
+‎    "banDurationHours": 24
+‎  },
+‎  "autosend": {
+‎    "enabled": false,
+‎    "checkIntervalMinutes": 1
+‎  },
+‎  "unsendReaction": "👍",
+‎  "apiKeys": {
+‎    "priyanshuApi": "apim_16fX5oD1He6S_7i4gsCQHuuuWwuj0ouzBqP7L8KBn1E"
+‎  },
+‎  "facebookToken": "",
+‎  "spamBanSettings": {
+‎    "enabled": true,
+‎    "maxCommands": 10,
+‎    "timeWindow": 60000,
+‎    "banDuration": 86400000
+‎  },
+‎  "adminOnlyMode": {
+‎    "global": false,
+‎    "mode": "public"
+‎  },
+‎  "github": {
+‎    "token": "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",
+‎    "owner": "bothot786-code",
+‎    "repo": "https://github.com/bothot786-code/Taha-new-Bot-pro1"
+‎  }
+‎}
