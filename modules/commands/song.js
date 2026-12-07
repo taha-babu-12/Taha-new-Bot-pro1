@@ -9,7 +9,7 @@ module.exports.config = {
     version: "1.0.0",
     hasPrefix: true,
     permission: 'PUBLIC',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: "Search and download music from YouTube",
     category: "MEDIA",
     usages: "[song name]",
