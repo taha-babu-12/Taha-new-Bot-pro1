@@ -13,7 +13,7 @@ module.exports = {
     name: 'config',
     aliases: ['settings', 'configuration'],
     version: '1.0.0',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: 'View and modify bot configuration settings',
     usage: '{prefix}config [view/set] [key] [value]',
     cooldown: 5,
