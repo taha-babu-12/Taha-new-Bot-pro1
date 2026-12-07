@@ -3,7 +3,7 @@
   "appstateSyncMinutes": 10,
   "ownerID": "61590284352509",
   "adminIDs": [
-    "61597287536020",
+    "615972875360",
     "ADMIN_ID_2"
   ],
   "supportIDs": [
@@ -25,7 +25,7 @@
     "autoReconnect": true,
     "userAgent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 CrKey/1.54.250320"
   },
-  "botNickname": "↱🇵🇰𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍♡🇵🇰",
+  "botNickname": "↱🤍🩷𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍♡",
   "commandEnabled": true,
   "eventEnabled": true,
   "announceImageChange": true,
