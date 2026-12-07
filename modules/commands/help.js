@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['h', 'menu', 'Help', 'HELP'],
     description: 'Shows available commands with pagination',
     usage: '{prefix}help [page/all/command]',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 2,
