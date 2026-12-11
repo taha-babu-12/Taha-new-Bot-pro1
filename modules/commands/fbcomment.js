@@ -11,7 +11,7 @@ module.exports = {
     aliases: ['postcomment', 'comment'],
     description: 'Post a comment on a Facebook post',
     usage: '{prefix}fbcomment <postID> <message>',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 10,

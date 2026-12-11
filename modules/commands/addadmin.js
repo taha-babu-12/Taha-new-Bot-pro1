@@ -13,7 +13,7 @@ module.exports = {
     name: 'addadmin',
     aliases: ['adminadd'],
     version: '1.0.0',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: 'Adds a user to the admin list',
     usage: '{prefix}addadmin [userID] or {prefix}addadmin @mention',
     cooldown: 5,

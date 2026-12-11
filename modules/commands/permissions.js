@@ -10,7 +10,7 @@ module.exports = {
     name: 'permissions',
     aliases: ['perms', 'permcheck'],
     version: '1.0.0',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'ADMIN',
     description: 'Check a user\'s permission level',
     usage: '{prefix}permissions [userID] or {prefix}permissions @mention',

@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['extend', 'renewitem', 'prolongitem'],
     description: 'Extend the duration of an item in your inventory',
     usage: '{prefix}extenditem [item_id] [quantity]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'PUBLIC',

@@ -9,7 +9,7 @@ module.exports = {
         aliases: ["uploadfile", "filelink", "upload"],
         description: "Upload files and get shareable links (supports multiple files)",
         usage: "{prefix}getlink (reply to file(s))\n\nSupports:\n• Images (JPG, PNG, GIF)\n• Videos (MP4, MOV, AVI)\n• Audio (MP3, WAV)\n• Documents (PDF, DOC, TXT)\n• Any file type!\n\nMultiple attachments supported!",
-        credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+        credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
         hasPrefix: true,
         permission: 'PUBLIC',
         cooldown: 10,

@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['adminitems', 'manageitems', 'moditems'],
     description: 'Admin command to manage user inventories',
     usage: '{prefix}manageinventory [add/remove/clear] [@user] [item_id] [duration_hours]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'ADMIN', // Admin only command

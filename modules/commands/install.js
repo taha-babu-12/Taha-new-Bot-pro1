@@ -65,7 +65,7 @@ module.exports = {
     version: "1.0.0",
     description: "Install a command via reply, code, or URL",
     usage: "{prefix}install [url] OR reply to code",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "OWNER",
     cooldown: 5,

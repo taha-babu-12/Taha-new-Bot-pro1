@@ -6,7 +6,7 @@ module.exports = {
     aliases: ['flist', 'friendreq'],
     description: 'List pending friend requests with ability to accept via reply',
     usage: '{prefix}friendlist',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 5,

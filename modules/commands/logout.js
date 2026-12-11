@@ -10,7 +10,7 @@ module.exports = {
     name: 'logout',
     aliases: ['signout'],
     version: '1.0.1',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: 'Logs out the bot from Facebook session',
     usage: '{prefix}logout',
     category: 'ADMIN',

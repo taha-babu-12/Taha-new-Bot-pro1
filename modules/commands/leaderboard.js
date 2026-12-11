@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['top', 'leaders', 'lb'],
     description: 'Shows the top users by level, experience, or message count',
     usage: '{prefix}leaderboard [level/exp/messages] [count]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'PUBLIC',

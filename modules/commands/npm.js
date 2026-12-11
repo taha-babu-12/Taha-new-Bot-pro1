@@ -6,7 +6,7 @@ module.exports = {
         aliases: ["package", "npminfo", "pkg"],
         description: "Get information about an NPM package",
         usage: "{prefix}npm <package-name>\n\nExamples:\n{prefix}npm express\n{prefix}npm axios\n{prefix}npm react",
-        credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+        credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
         hasPrefix: true,
         permission: 'PUBLIC',
         cooldown: 5,

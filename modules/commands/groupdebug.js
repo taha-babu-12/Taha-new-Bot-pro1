@@ -12,7 +12,7 @@ module.exports = {
     cooldown: 5,
     permission: "ADMIN",
     category: "Admin",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭"
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍"
   },
 
   run: async function({ api, message, args }) {

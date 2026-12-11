@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['threadinfo'],
     description: 'Shows detailed information about the current group',
     usage: '{prefix}groupinfo',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'GROUP',
     hasPrefix: true,
     permission: 'PUBLIC',

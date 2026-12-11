@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['dbinfo', 'stats'],
     description: 'Show database statistics',
     usage: '{prefix}dbstats',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN', // Only admins can use this command
     cooldown: 30,

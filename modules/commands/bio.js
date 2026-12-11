@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['setbio'],
     description: "Change the bot account's bio",
     usage: '{prefix}bio <your new bio>',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 5,

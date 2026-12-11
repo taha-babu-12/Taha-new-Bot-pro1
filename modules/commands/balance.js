@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['bal', 'money', 'wallet'],
     description: 'Check your money balance or another user\'s balance',
     usage: '{prefix}balance [@user]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 5,

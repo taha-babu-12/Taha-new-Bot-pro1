@@ -14,7 +14,7 @@ module.exports = {
         aliases: ['pfp', 'avt', 'pp', 'avatar'],
         description: "Get a user's high-quality profile picture",
         usage: '{prefix}profile [@mention] or {prefix}profile (reply to a message) or {prefix}profile [profile_url]',
-        credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+        credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
         hasPrefix: true,
         permission: 'PUBLIC',
         cooldown: 5,

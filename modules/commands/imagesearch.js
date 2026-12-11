@@ -14,7 +14,7 @@ module.exports = {
     // aliases: ["img", "image", "pic"],
     description: "Search and send images from Google",
     usages: "{prefix}imagesearch <search query>",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'MEDIA',
     hasPrefix: true,
     permission: "PUBLIC",

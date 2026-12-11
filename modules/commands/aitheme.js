@@ -8,7 +8,7 @@ module.exports = {
         aliases: ["generatetheme", "ai_theme"],
         description: "Generates an AI theme for this chat based on a prompt.",
         usage: "{prefix}aitheme <prompt>",
-        credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+        credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
         hasPrefix: true,
         permission: "PUBLIC",
         cooldown: 15,

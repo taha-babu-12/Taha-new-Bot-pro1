@@ -1,64 +1,59 @@
 const axios = require("axios");
-const fs = require("fs");
-const path = require("path");
 
 module.exports = {
   config: {
-    name: "editor",
-    aliases: ["edit", "photo", "nameart"],
+    name: "edit",
+    aliases: [],
     version: "1.0.0",
-    description: "Apne naam ki khoobsurat photo banaiye",
-    usage: "{prefix}editor [aapka naam]",
+    description: "AI image editor - reply to an image with a prompt",
+    usage: "{prefix}edit [prompt]",
     credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "PUBLIC",
     cooldown: 5,
-    category: "FUN"
+    category: "IMAGE"
   },
 
   run: async function({ api, message, args }) {
-    const { threadID, messageID } = message;
-    const text = args.join(" ");
-
-    // Agar user ne naam nahi likha
-    if (!text) {
-      return api.sendMessage("❌ Please apna naam ya koi text likhen.\nMaslan: #editor Priyanshu", threadID, messageID);
-    }
-
-    const waitMsg = await api.sendMessage("🎨 Aapki photo banai ja rahi hai, thora intezar karein...", threadID);
+    const { threadID, messageID, messageReply } = message;
 
     try {
-      // API URL setup (Assuming 'text' is the parameter)
-      const apiUrl = `https://azadx69x.is-a.dev/api/editor?text=${encodeURIComponent(text)}`;
-      
-      // Image download path
-      const filePath = path.join(__dirname, "cache", `editor_${Date.now()}.png`);
+      const prompt = args.join(" ").trim();
 
-      // API se image hasil karna
-      const response = await axios({
-        method: 'get',
-        url: apiUrl,
-        responseType: 'arraybuffer'
-      });
+      // Check if prompt is provided
+      if (!prompt) {
+        api.setMessageReaction("⚠️", messageID);
+        return api.sendMessage("⚠️ | Please provide a prompt to edit the image.", threadID, messageID);
+      }
 
-      // File ko save karna
-      fs.writeFileSync(filePath, Buffer.from(response.data, 'utf-8'));
+      // Check if the user replied to an image
+      if (!messageReply || !messageReply.attachments || messageReply.attachments.length === 0 || messageReply.attachments[0].type !== "photo") {
+        api.setMessageReaction("🖼️", messageID);
+        return api.sendMessage("🖼️ | Please reply to an image to use this command.", threadID, messageID);
+      }
 
-      // Image ko chat mein bhejna
+      api.setMessageReaction("⏳", messageID);
+
+      const imageUrl = messageReply.attachments[0].url;
+      const apiUrl = `https://azadx69x.is-a.dev/api/editor?url=${encodeURIComponent(imageUrl)}&prompt=${encodeURIComponent(prompt)}`;
+
+      const response = await axios.get(apiUrl, { responseType: "stream" });
+
+      api.setMessageReaction("✅", messageID);
+
       return api.sendMessage({
-        body: `✨ Ye rahi aapki photo: "${text}"`,
-        attachment: fs.createReadStream(filePath)
-      }, threadID, () => {
-        // Cleanup: File delete karna
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-        // Purana waiting message delete karna agar zaroorat ho
-      }, messageID);
+        body: `✨ ───────────────── ✨\n` +
+              `𝐀𝐏𝐊𝐈 𝐏𝐈𝐂 𝐑𝐄𝐀𝐃𝐘 𝐇𝐀 👉 IMAGE 🥀\n` +
+              `📝 Prompt: ${prompt}\n` +
+              `»»𝐎𝐖𝐍𝐄𝐑««★™ »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««\n` +
+              `✨ ───────────────── ✨`,
+        attachment: response.data
+      }, threadID, messageID);
 
     } catch (error) {
-      global.logger.error(`Error in editor command: ${error.message}`);
-      return api.sendMessage("❌ Maaf kijiye, photo banane mein masla hua. Shayad API down hai.", threadID, messageID);
+      global.logger.error(`Error in edit command: ${error.message}`);
+      api.setMessageReaction("❌", messageID);
+      return api.sendMessage("❌ | Failed to process the image. API might be down.", threadID, messageID);
     }
   }
 };

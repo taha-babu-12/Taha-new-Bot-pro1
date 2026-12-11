@@ -11,7 +11,7 @@ module.exports = {
     aliases: ['setprofilepic', 'setpic'],
     description: "Change the bot account's profile picture",
     usage: '{prefix}profilepic (reply to a photo)',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 5,

@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["info", "about"],
     description: "Displays comprehensive information about the bot, its features, and status",
     usages: `${global.config.prefix}botinfo`,
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "PUBLIC",
     cooldowns: 5,

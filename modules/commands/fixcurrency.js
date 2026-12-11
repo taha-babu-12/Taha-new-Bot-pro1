@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['fixdb', 'repairdb'],
     description: 'Fix missing currency records in the database',
     usage: '{prefix}fixcurrency',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ADMIN',
     hasPrefix: true,
     permission: 'ADMIN', // Only admins can use this command

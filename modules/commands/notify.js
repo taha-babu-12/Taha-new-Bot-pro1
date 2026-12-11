@@ -13,7 +13,7 @@ module.exports = {
     aliases: ['notification', 'broadcast'],
     description: 'Send notification to all groups in database',
     usage: '{prefix}notify <message> (reply to image/video for media)',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN', // Only admins can use this
     cooldown: 30,

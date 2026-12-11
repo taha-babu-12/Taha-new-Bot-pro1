@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['lban', 'banlist'],
     description: 'List banned users or threads with ability to unban via reply',
     usage: '{prefix}listban [user/thread]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 5,

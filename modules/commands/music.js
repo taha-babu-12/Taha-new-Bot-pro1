@@ -222,7 +222,7 @@ module.exports = {
     version: "1.0.0",
     description: "Search and send the closest matching song as audio",
     usage: "{prefix}music [song name]",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "PUBLIC",
     cooldown: 5,

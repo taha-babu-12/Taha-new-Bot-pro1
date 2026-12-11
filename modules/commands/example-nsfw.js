@@ -11,7 +11,7 @@ module.exports = {
     version: '1.0.0',
     description: 'Example NSFW command for demonstration (requires NSFW to be enabled)',
     usage: '{prefix}example-nsfw',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 5,

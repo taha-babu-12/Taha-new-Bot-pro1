@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['gtn', 'guess'],
     description: 'Play a "Guess the Number" game',
     usage: '{prefix}guessnumber',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 5,

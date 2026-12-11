@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['poll', 'newpoll'],
     description: 'Create a poll in the current group with title and optional options',
     usage: '{prefix}createpoll <title> [option1,option2,...]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 5,

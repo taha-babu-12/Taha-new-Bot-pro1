@@ -9,7 +9,7 @@ module.exports = {
         aliases: ["joingroup"],
         description: "List all groups and join one by replying with the number",
         usage: "{prefix}join",
-        credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+        credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
         hasPrefix: true,
         permission: "ADMIN",
         category: "ADMIN",

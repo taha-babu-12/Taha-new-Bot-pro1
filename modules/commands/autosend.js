@@ -97,7 +97,7 @@ module.exports = {
     aliases: ['auto', 'autopost'],
     description: 'Toggle autosend feature on/off',
     usage: '{prefix}autosend [on/off]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 5,

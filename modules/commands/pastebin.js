@@ -10,7 +10,7 @@ module.exports = {
     aliases: ['adc', 'pb'],
     description: 'Generates a pastebin link for any file or applies code from pastebin',
     usage: '{prefix}pastebin [file_path or command_name]\n{prefix}pastebin apply [file_path] (reply to message with pastebin link)',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'ADMIN',
     cooldown: 3,

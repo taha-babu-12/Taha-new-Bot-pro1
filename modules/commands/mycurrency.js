@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['mydata', 'mystats'],
     description: 'View your detailed currency information',
     usage: '{prefix}mycurrency',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'PUBLIC',

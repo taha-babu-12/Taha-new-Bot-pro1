@@ -15,7 +15,7 @@ module.exports = {
     aliases: ['imgcombine'],
     description: 'Combine two profile pictures with effects',
     usage: '{prefix}imagecombine [effect] [@mention1] [@mention2]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 10,
