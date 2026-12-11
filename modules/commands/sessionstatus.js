@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["ss","health"],
     description: "Check bot session health and connection status",
     usages: `${global.config.prefix}sessionstatus [refresh]`,
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "ADMIN",
     cooldowns: 5,

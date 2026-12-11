@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["render", "renderhosting"],
     description: "Displays information about the bot's Render.com hosting and uptime monitoring",
     usages: "{prefix}renderinfo",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'GENERAL',
     hasPrefix: true,
     permission: "PUBLIC",

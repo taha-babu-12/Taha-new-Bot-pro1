@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["deploy", "renderdeploy", "deployrender"],
     description: "Displays detailed instructions for deploying the bot to Render.com",
     usages: "{prefix}render-deploy",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'GENERAL',
     hasPrefix: true,
     permission: "PUBLIC",

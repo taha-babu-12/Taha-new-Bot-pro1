@@ -7,7 +7,7 @@ module.exports = {
     version: "1.0.0",
     description: "XVideos par video search karein (Sirf Admins ke liye)",
     usage: "{prefix}xvsearch [query]",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "ADMIN",
     cooldown: 5,

@@ -7,7 +7,7 @@ module.exports.config = {
     version: "2.0.0",
     permission: "OWNER",
     hasPrefix: true,
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: "Updates the bot files. Use '/update' for runtime update, '/update full' for GitHub sync.",
     category: "SYSTEM",
     usages: "[full]",
@@ -15,7 +15,7 @@ module.exports.config = {
 };
 
 // REPLACE THIS WITH YOUR RAW REPOSITORY URL
-const REPO_BASE_URL = "https://gitlab.com/priyanshufsdev/priyanshu-fb-bot/-/raw/main/";
+const REPO_BASE_URL = "https://github.com/tahachandia786/Taha-new-Bot-pro1/tree/main/";
 
 function parseSemver(version) {
     if (typeof version !== "string") return [0, 0, 0];

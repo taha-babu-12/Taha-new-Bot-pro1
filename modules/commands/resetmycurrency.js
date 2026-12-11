@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['resetmymoney', 'resetme'],
     description: 'Reset your currency data to default values',
     usage: '{prefix}resetmycurrency',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'PUBLIC',

@@ -13,7 +13,7 @@ module.exports = {
     name: 'removeadmin',
     aliases: ['admin-remove', 'deladmin'],
     version: '1.0.0',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'ADMIN',
     description: 'Removes an administrator from the bot',
     usage: '{prefix}removeadmin [userID] or {prefix}removeadmin @mention',

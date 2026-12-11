@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['rockpaperscissors'],
     description: 'Play rock-paper-scissors with the bot or other users',
     usage: '{prefix}rps [rock/paper/scissors] [@mention]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 10,

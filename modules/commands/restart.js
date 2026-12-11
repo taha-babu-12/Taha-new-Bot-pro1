@@ -10,7 +10,7 @@ module.exports = {
     name: 'restart',
     aliases: ['reboot', 'reload-bot'],
     version: '1.0.0',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     category: 'ADMIN',
     hasPrefix: true,
     description: 'Restarts the bot process',

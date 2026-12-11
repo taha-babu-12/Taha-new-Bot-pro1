@@ -13,7 +13,7 @@ module.exports = {
     name: 'rankup',
     description: 'Notifies users when they level up',
     usage: 'Automatic',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: false,
     permission: 'PUBLIC',

@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['userid', 'getuid'],
     description: 'Get the user ID of a mentioned user, reply to a message, or from a Facebook profile link',
     usage: '{prefix}uid [@mention] or {prefix}uid [reply to a message] or {prefix}uid [fb_profile_link]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'USER',
     hasPrefix: true,
     permission: 'PUBLIC',

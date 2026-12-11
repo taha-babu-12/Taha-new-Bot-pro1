@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["enhance", "hd", "4k"],
     description: "Upscale image quality (2x or 4x)",
     usage: "{prefix}upscale [2|4] (reply to an image)\n\nExamples:\n{prefix}upscale - 2x upscale (free)\n{prefix}upscale 2 - 2x upscale\n{prefix}upscale 4 - 4x upscale (paid only)",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 15,

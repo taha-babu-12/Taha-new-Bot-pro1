@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["web", "ui", "interface"],
     description: "Displays information about the bot's web interface and how to access it",
     usages: "{prefix}webui",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "PUBLIC",
     cooldowns: 5

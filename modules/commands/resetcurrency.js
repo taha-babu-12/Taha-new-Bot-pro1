@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['resetmoney', 'reseteconomy'],
     description: 'Reset currency data for a user or all users (Admin only)',
     usage: '{prefix}resetcurrency [@user/all] [confirm]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ADMIN',
     hasPrefix: true,
     permission: 'ADMIN', // Admin only command

@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['ub'],
     description: 'Unban a user or thread from using the bot',
     usage: '{prefix}unban [user/thread] [ID/@mention]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ADMIN',
     hasPrefix: true,
     permission: 'ADMIN',

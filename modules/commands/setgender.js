@@ -9,7 +9,7 @@ module.exports = {
         aliases: ['genderfix', 'fixgender', 'genderoverride'],
         description: 'Set gender override for a user (admin only). Use when Facebook API returns wrong gender.',
         usage: '{prefix}setgender @user male/female | {prefix}setgender remove @user',
-        credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+        credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍,
         hasPrefix: true,
         permission: 'ADMIN',
         cooldown: 3,

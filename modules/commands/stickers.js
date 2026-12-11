@@ -10,7 +10,7 @@ module.exports = {
     aliases: ['stickers', 'stickersearch', 'stickerpack'],
     description: 'Search and manage Facebook stickers',
     usage: '{prefix}sticker <search/packs/pack/ai> <query/packID>',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     hasPrefix: true,
     permission: 'PUBLIC',
     cooldown: 5,

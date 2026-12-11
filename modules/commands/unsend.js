@@ -6,10 +6,10 @@
 module.exports = {
   config: {
     name: 'unsend',
-    aliases: ['delete'],
+    aliases: ['delete' 'uns'],
     description: 'Unsends a bot message when replied to',
     usage: '{prefix}unsend (reply to a bot message)',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ADMIN',
     hasPrefix: true,
     permission: 'PUBLIC',

@@ -8,7 +8,7 @@ module.exports = {
     name: "syncthreads",
     version: "2.2.0",
     permission: 'ADMIN',
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     description: "Manually sync all Facebook threads to database",
     hasPrefix: true,
     category: "ADMIN",

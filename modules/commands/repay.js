@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['payback'],
     description: 'Repay borrowed money to another user',
     usage: '{prefix}repay @user [amount]',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ECONOMY',
     hasPrefix: true,
     permission: 'PUBLIC',
