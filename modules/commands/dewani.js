@@ -9,8 +9,8 @@ const RESPONSE_DELAY_MS = 1000;
 const handledMessages = new Map();
 const chatMemory = {};
 
-const AI_BASE_URL = "https://taha-ai-api-4o67.onrender.com";
-const AI_MODEL = "gemini-3.5-flash";
+const PRIMARY_AI_URL = "https://uzairrajputapis.qzz.io/api/ai/gemini-v2";
+const FALLBACK_AI_URL = "https://azadx69x.is-a.dev/api/gemini";
 
 const AUDIO_API = "https://azadx69x.is-a.dev/api/sing?";
 const VIDEO_API = "https://uzairrajputapis.qzz.io/api/downloader/youtube";
@@ -20,6 +20,8 @@ const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const OWNER_TAG = "»»𝐎𝐖𝐍𝐄𝐑««★™  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
 const CREDIT_TAG = "»»𝐂𝐑𝐄𝐃𝐈𝐓««  »»𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍««";
 const TRIGGER_WORDS = ["dewani", "bot"];
+
+/* ─────────────── HELPERS ─────────────── */
 
 function getBotID(api) {
   try {
@@ -46,34 +48,29 @@ function isReplyToBot(api, message) {
   return String(replySender) === String(botID);
 }
 
-function isStandaloneBotWord(text) {
-  const clean = String(text || "").replace(/^[*./!#-]+/, "").trim();
-  return /^bot\s*[.!?]*$/i.test(clean);
-}
+/* ─────────────── TRIGGER ─────────────── */
 
 function shouldTrigger(api, message) {
   const body = String(message?.body || "").trim();
   if (!body) return false;
+
   if (isReplyToBot(api, message)) return true;
 
   const withoutSymbol = body.replace(/^[*./!#-]+/, "").trim();
 
-  // Sirf akela "bot" likha ho to dewani ignore karegi
-  if (isStandaloneBotWord(withoutSymbol)) return false;
+  if (/\bdewani\b/i.test(withoutSymbol)) return true;
 
-  // "dewani" kisi bhi form me ho ya "bot" ke saath kuch likha ho to trigger hoga
-  const hasDewani = /\bdewani\b/i.test(withoutSymbol);
-  const hasBotWithText = /\bbot\b/i.test(withoutSymbol) && !isStandaloneBotWord(withoutSymbol);
+  if (/^bot\b\s+\S+/i.test(withoutSymbol)) return true;
 
-  return hasDewani || hasBotWithText;
+  return false;
 }
+
+/* ─────────────── HANDLED MAP ─────────────── */
 
 function cleanupHandledMap() {
   const now = Date.now();
   for (const [key, timestamp] of handledMessages.entries()) {
-    if (now - timestamp > 5 * 60 * 1000) {
-      handledMessages.delete(key);
-    }
+    if (now - timestamp > 5 * 60 * 1000) handledMessages.delete(key);
   }
 }
 
@@ -88,6 +85,8 @@ function wasHandled(messageID) {
   cleanupHandledMap();
   return handledMessages.has(messageID);
 }
+
+/* ─────────────── MISC ─────────────── */
 
 function sendMsg(api, content, threadID, messageID) {
   return new Promise((resolve) => {
@@ -133,149 +132,200 @@ async function getUserName(api, message, usersData) {
           resolve(data);
         });
       });
-      if (info && info[senderID] && info[senderID].name) {
-        return info[senderID].name;
-      }
+      if (info && info[senderID] && info[senderID].name) return info[senderID].name;
     }
   } catch (e) {}
 
   return "User_" + String(senderID).slice(-6);
 }
 
-function extractReply(data) {
-  if (!data) return null;
-  if (typeof data === "string" && data.length > 5) return data;
-  if (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) {
-    return data.choices[0].message.content;
-  }
-  if (data.choices && data.choices[0] && data.choices[0].text) return data.choices[0].text;
-  if (data.response) return data.response;
-  if (data.text) return data.text;
-  if (data.message) return data.message;
-  if (data.result) return data.result;
-  if (data.answer) return data.answer;
-  if (data.data) return typeof data.data === "string" ? data.data : JSON.stringify(data.data, null, 2);
-  return JSON.stringify(data, null, 2);
+/* ─────────────── AI ─────────────── */
+
+function isUpstreamErrorText(text) {
+  if (!text || typeof text !== "string") return true;
+  const clean = text.trim().toLowerCase();
+  return (
+    clean.includes("i encountered an error doing what you asked") ||
+    clean.includes("could you try again")
+  );
 }
 
-async function askAI(prompt) {
-  const endpoints = [
-    "/v1/chat/completions", "/api/chat", "/chat", "/generate",
-    "/api/generate", "/api/v1/chat/completions", "/api/v1/chat",
-    "/v1/chat", "/ask", "/api/ask", "/api/completions", "/gemini", "/api/gemini"
-  ];
-
-  for (const endpoint of endpoints) {
-    const url = AI_BASE_URL + endpoint;
-    try {
-      const res = await axios.post(url, {
-        model: AI_MODEL,
-        messages: [{ role: "user", content: prompt }]
-      }, { timeout: 45000, headers: { "Content-Type": "application/json" } });
-      const txt = extractReply(res.data);
-      if (txt) return txt;
-    } catch (e1) {
-      if (e1.response && (e1.response.status === 400 || e1.response.status === 422)) {
-        try {
-          const res2 = await axios.post(url, {
-            model: AI_MODEL,
-            prompt: prompt
-          }, { timeout: 45000, headers: { "Content-Type": "application/json" } });
-          const txt2 = extractReply(res2.data);
-          if (txt2) return txt2;
-        } catch (e2) {}
-      }
-    }
+function extractReply(data) {
+  if (!data) return null;
+  if (typeof data === "string" && data.trim().length > 0 && !isUpstreamErrorText(data)) {
+    return data.trim();
   }
+
+  const inner = data?.data?.data || data?.data || data?.result || data;
+  if (typeof inner === "string" && inner.trim().length > 0 && !isUpstreamErrorText(inner)) {
+    return inner.trim();
+  }
+
+  const candidate =
+    inner?.choices?.[0]?.message?.content ||
+    inner?.choices?.[0]?.text ||
+    inner?.candidates?.[0]?.content?.parts?.[0]?.text ||
+    inner?.response ||
+    inner?.answer ||
+    inner?.reply ||
+    inner?.output ||
+    inner?.content ||
+    inner?.text ||
+    (typeof inner?.message === "string" && !/success|generated/i.test(inner.message)
+      ? inner.message
+      : null);
+
+  if (typeof candidate === "string" && candidate.trim().length > 0 && !isUpstreamErrorText(candidate)) {
+    return candidate.trim();
+  }
+
   return null;
 }
 
+async function askSingleEndpoint(url, prompt) {
+  const attempts = [
+    () => axios.get(url, { params: { prompt }, timeout: 30000 }),
+    () => axios.get(url, { params: { q: prompt }, timeout: 30000 }),
+    () => axios.get(url, { params: { text: prompt }, timeout: 30000 }),
+    () =>
+      axios.post(
+        url,
+        { prompt, q: prompt, text: prompt },
+        { timeout: 30000, headers: { "Content-Type": "application/json" } }
+      )
+  ];
+
+  for (const runAttempt of attempts) {
+    try {
+      const r = await runAttempt();
+      const t = extractReply(r.data);
+      if (t) return t;
+    } catch (e) {
+      console.log("[AI DEBUG]", url, "failed:", e.message, e.response?.status || "");
+    }
+  }
+
+  return null;
+}
+
+async function askAI(prompt) {
+  const primaryReply = await askSingleEndpoint(PRIMARY_AI_URL, prompt);
+  if (primaryReply) return primaryReply;
+  return askSingleEndpoint(FALLBACK_AI_URL, prompt);
+}
+
+/* ─────────────── YOUTUBE ─────────────── */
+
 async function getYTInfo(query) {
   try {
-    const baseSearch = YT_SEARCH.endsWith("=") || YT_SEARCH.endsWith("?")
-      ? `${YT_SEARCH}${encodeURIComponent(query)}`
-      : `${YT_SEARCH}?q=${encodeURIComponent(query)}`;
-    const { data } = await axios.get(baseSearch, { timeout: 8000 });
+    const base =
+      YT_SEARCH.includes("?") || YT_SEARCH.endsWith("=")
+        ? `${YT_SEARCH}${encodeURIComponent(query)}`
+        : `${YT_SEARCH}?q=${encodeURIComponent(query)}`;
+    const { data } = await axios.get(base, { timeout: 8000 });
     const list = Array.isArray(data?.result)
       ? data.result
       : Array.isArray(data?.result?.items)
-        ? data.result.items
-        : Array.isArray(data?.items)
-          ? data.items
-          : Array.isArray(data?.data)
-            ? data.data
-            : [];
-    const video = list[0];
-    if (video && (video.url || video.link || video.videoId)) {
+      ? data.result.items
+      : Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data?.data)
+      ? data.data
+      : [];
+    const v = list[0];
+    if (v && (v.url || v.link || v.videoId)) {
       return {
-        url: video.url || video.link || `https://www.youtube.com/watch?v=${video.videoId}`,
-        title: video.title || query
+        url: v.url || v.link || `https://www.youtube.com/watch?v=${v.videoId}`,
+        title: v.title || query
       };
     }
   } catch (e) {}
 
   try {
-    const search = await yts(query);
-    if (search.videos && search.videos[0]) {
-      return { url: search.videos[0].url, title: search.videos[0].title };
-    }
-  } catch (err) {}
+    const s = await yts(query);
+    if (s.videos && s.videos[0]) return { url: s.videos[0].url, title: s.videos[0].title };
+  } catch (e) {}
 
   return null;
 }
 
-function isYouTubeUrl(text) {
-  return /(youtube\.com|youtu\.be)/i.test(text);
+function isYouTubeUrl(t) {
+  return /(youtube\.com|youtu\.be)/i.test(t);
 }
+
+/* ─────────────── DOWNLOAD URL EXTRACTOR ─────────────── */
 
 function extractDownloadUrl(data, type = "audio") {
   if (!data) return null;
   if (typeof data === "string" && /^https?:\/\//i.test(data)) return data;
 
-  const r = data.result || data.data || data;
-  const candidates = type === "video"
-    ? [
-        r.video, r.mp4, r.download_url, r.downloadUrl, r.url, r.link,
-        data.video, data.mp4, data.download_url, data.downloadUrl, data.url, data.link
-      ]
-    : [
-        r.audio, r.mp3, r.download_url, r.downloadUrl, r.url, r.link, r.video,
-        data.audio, data.mp3, data.download_url, data.downloadUrl, data.url, data.link, data.video
-      ];
+  const r = data?.data?.data || data?.data || data?.result || data;
+  const nested = type === "audio" ? (r.audio || r.mp3) : (r.video || r.mp4);
 
-  for (const c of candidates) {
+  if (nested) {
+    if (typeof nested === "string" && /^https?:\/\//i.test(nested)) return nested;
+    const nestedUrl = nested.url || nested.download_url || nested.downloadUrl || nested.link;
+    if (typeof nestedUrl === "string" && /^https?:\/\//i.test(nestedUrl)) return nestedUrl;
+  }
+
+  const cands = [
+    r.download_url,
+    r.downloadUrl,
+    r.audio_url,
+    r.video_url,
+    r.stream_url,
+    r.media_url,
+    r.url,
+    r.link
+  ];
+
+  for (const c of cands) {
     if (typeof c === "string" && /^https?:\/\//i.test(c)) return c;
   }
   return null;
 }
 
+/* ─────────────── FETCH MEDIA LINK ─────────────── */
+
 async function fetchMediaLink(apiUrl, ytUrl, query, type) {
   const cleanBase = apiUrl.replace(/[?&]+$/, "");
-  const getAttempts = [
-    `${cleanBase}?url=${encodeURIComponent(ytUrl)}`,
-    `${cleanBase}?link=${encodeURIComponent(ytUrl)}`,
-    `${cleanBase}?q=${encodeURIComponent(query)}`
-  ];
+  const encodedQuery = encodeURIComponent(query || "");
+  const encodedUrl = encodeURIComponent(ytUrl || "");
 
-  for (const getUrl of getAttempts) {
+  const getAttempts = [
+    query ? `${cleanBase}?song=${encodedQuery}` : null,
+    query ? `${cleanBase}?q=${encodedQuery}` : null,
+    query ? `${cleanBase}?query=${encodedQuery}` : null,
+    ytUrl ? `${cleanBase}?url=${encodedUrl}` : null,
+    ytUrl ? `${cleanBase}?link=${encodedUrl}` : null
+  ].filter(Boolean);
+
+  for (const u of getAttempts) {
     try {
-      const { data } = await axios.get(getUrl, { timeout: 30000 });
-      const found = extractDownloadUrl(data, type);
-      if (found) return found;
-    } catch (e) {}
+      const { data } = await axios.get(u, { timeout: 30000 });
+      const f = extractDownloadUrl(data, type);
+      if (f) return f;
+    } catch (e) {
+      console.log("[MEDIA DEBUG] GET failed:", u, e.message, e.response?.status || "");
+    }
   }
 
   try {
-    const { data } = await axios.post(cleanBase, { url: ytUrl, link: ytUrl, query }, {
-      timeout: 30000,
-      headers: { "Content-Type": "application/json" }
-    });
-    const found = extractDownloadUrl(data, type);
-    if (found) return found;
-  } catch (e) {}
+    const { data } = await axios.post(
+      cleanBase,
+      { url: ytUrl, link: ytUrl, query, q: query, song: query },
+      { timeout: 30000, headers: { "Content-Type": "application/json" } }
+    );
+    const f = extractDownloadUrl(data, type);
+    if (f) return f;
+  } catch (e) {
+    console.log("[MEDIA DEBUG] POST failed:", e.message, e.response?.status || "");
+  }
 
   return null;
 }
+
+/* ─────────────── AUDIO DOWNLOAD ─────────────── */
 
 async function downloadAudio(api, message, query) {
   const { threadID, messageID, senderID } = message;
@@ -287,42 +337,61 @@ async function downloadAudio(api, message, query) {
 
   try {
     const info = isYouTubeUrl(query) ? { url: query, title: query } : await getYTInfo(query);
-    if (!info || !info.url) {
-      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
-      return sendMsg(api, "Maafi jaanu, ye song nahi mila 🥺💔", threadID, messageID);
-    }
+    const searchTitle = info?.title || query;
+    const ytUrl = info?.url || "";
 
-    const downloadUrl = await fetchMediaLink(AUDIO_API, info.url, query, "audio");
+    const downloadUrl = await fetchMediaLink(AUDIO_API, ytUrl, searchTitle, "audio");
+
     if (!downloadUrl) {
       if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
-      return sendMsg(api, "Maafi jaanu, song API se link nahi mil raha 🥺", threadID, messageID);
+      return sendMsg(api, "Maafi jaanu, song ka link nahi mila 🥺", threadID, messageID);
     }
 
-    filePath = path.join(cacheDir, `dewani_${senderID}_${Date.now()}.mp3`);
+    filePath = path.join(cacheDir, `dewani_audio_${senderID}_${Date.now()}.mp3`);
     const res = await axios({
       url: downloadUrl,
       method: "GET",
       responseType: "stream",
-      timeout: 60000,
-      headers: { "User-Agent": "Mozilla/5.0" }
+      timeout: 90000,
+      maxRedirects: 5,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "*/*",
+        Referer: "https://www.youtube.com/"
+      }
     });
 
     await pipeline(res.data, fileSizeGuard(MAX_FILE_SIZE), fs.createWriteStream(filePath));
 
+    const stat = await fs.stat(filePath);
+    if (stat.size < 10000) {
+      await removeFile(filePath);
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Jaanu file kharab aa gayi, dobara try karo 🥺", threadID, messageID);
+    }
+
     if (api.setMessageReaction) api.setMessageReaction("✅", messageID, () => {}, true);
-    await sendMsg(api, {
-      body: `${OWNER_TAG}\n${CREDIT_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP3 file tayar hai! 💖\n🎵 Title: ${info.title}`,
-      attachment: fs.createReadStream(filePath)
-    }, threadID, messageID);
+    await sendMsg(
+      api,
+      {
+        body: `${OWNER_TAG}\n${CREDIT_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP3 file tayar hai! 💖\n🎵 Title: ${searchTitle}`,
+        attachment: fs.createReadStream(filePath)
+      },
+      threadID,
+      messageID
+    );
 
     await removeFile(filePath);
   } catch (err) {
     console.error("[dewani Audio Error]", err.message);
     if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
     await removeFile(filePath);
-    return sendMsg(api, "Jaanu song download me issue aa raha hai, thodi der baad try karna 🥺", threadID, messageID);
+    return sendMsg(api, "Jaanu song download me issue aa raha hai 🥺", threadID, messageID);
   }
 }
+
+/* ─────────────── VIDEO DOWNLOAD ─────────────── */
 
 async function downloadVideo(api, message, query) {
   const { threadID, messageID, senderID } = message;
@@ -339,37 +408,57 @@ async function downloadVideo(api, message, query) {
       return sendMsg(api, "Maafi jaanu, ye video nahi mili 🥺💔", threadID, messageID);
     }
 
-    const downloadUrl = await fetchMediaLink(VIDEO_API, info.url, query, "video");
+    const downloadUrl = await fetchMediaLink(VIDEO_API, info.url, info.title || query, "video");
     if (!downloadUrl) {
       if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
-      return sendMsg(api, "Maafi jaanu, video API se link nahi mil raha 🥺", threadID, messageID);
+      return sendMsg(api, "Maafi jaanu, video ka link nahi mila 🥺", threadID, messageID);
     }
 
-    filePath = path.join(cacheDir, `dewani_${senderID}_${Date.now()}.mp4`);
+    filePath = path.join(cacheDir, `dewani_video_${senderID}_${Date.now()}.mp4`);
     const res = await axios({
       url: downloadUrl,
       method: "GET",
       responseType: "stream",
-      timeout: 60000,
-      headers: { "User-Agent": "Mozilla/5.0" }
+      timeout: 90000,
+      maxRedirects: 5,
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Accept: "*/*",
+        Referer: "https://www.youtube.com/"
+      }
     });
 
     await pipeline(res.data, fileSizeGuard(MAX_FILE_SIZE), fs.createWriteStream(filePath));
 
+    const stat = await fs.stat(filePath);
+    if (stat.size < 10000) {
+      await removeFile(filePath);
+      if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
+      return sendMsg(api, "Jaanu file kharab aa gayi, dobara try karo 🥺", threadID, messageID);
+    }
+
     if (api.setMessageReaction) api.setMessageReaction("✅", messageID, () => {}, true);
-    await sendMsg(api, {
-      body: `${OWNER_TAG}\n${CREDIT_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP4 file tayar hai! 💖\n🎬 Title: ${info.title}`,
-      attachment: fs.createReadStream(filePath)
-    }, threadID, messageID);
+    await sendMsg(
+      api,
+      {
+        body: `${OWNER_TAG}\n${CREDIT_TAG}\n\n𝒀𝑬 𝑳𝑶 𝑩𝑨𝑩𝒀 𝑨𝑷𝑲𝑰👉 MP4 file tayar hai! 💖\n🎬 Title: ${info.title || query}`,
+        attachment: fs.createReadStream(filePath)
+      },
+      threadID,
+      messageID
+    );
 
     await removeFile(filePath);
   } catch (err) {
     console.error("[dewani Video Error]", err.message);
     if (api.setMessageReaction) api.setMessageReaction("❌", messageID, () => {}, true);
     await removeFile(filePath);
-    return sendMsg(api, "Jaanu video download me issue aa raha hai, thodi der baad try karna 🥺", threadID, messageID);
+    return sendMsg(api, "Jaanu video download me issue aa raha hai 🥺", threadID, messageID);
   }
 }
+
+/* ─────────────── AI CHAT ─────────────── */
 
 async function handleAI(api, message, userMsg, usersData) {
   const { threadID, messageID, senderID } = message;
@@ -380,7 +469,6 @@ async function handleAI(api, message, userMsg, usersData) {
 
   chatMemory[threadID] = chatMemory[threadID] || {};
   chatMemory[threadID][senderID] = chatMemory[threadID][senderID] || [];
-
   const userHistory = chatMemory[threadID][senderID];
   userHistory.push(`${userName}: ${userMsg}`);
   if (userHistory.length > 6) userHistory.shift();
@@ -417,7 +505,7 @@ Dewani:`;
 
   try {
     const reply = await askAI(prompt);
-    if (!reply) throw new Error("Koi endpoint kaam nahi kiya");
+    if (!reply) throw new Error("AI endpoint failed");
 
     let finalReply = reply;
     if (finalReply.length > 130) finalReply = finalReply.split(".")[0] + " 🫣";
@@ -429,6 +517,8 @@ Dewani:`;
     return sendMsg(api, "Net issue hai baby, main thak gayi hoon 🥺", threadID, messageID);
   }
 }
+
+/* ─────────────── MAIN ROUTER ─────────────── */
 
 async function sendReply({ api, message, usersData, customText }) {
   if (!message) return;
@@ -449,15 +539,21 @@ async function sendReply({ api, message, usersData, customText }) {
   });
   cleanedMsg = cleanedMsg.replace(/\s+/g, " ").trim();
 
-  const finalQueryOrText = cleanedMsg || rawInput.trim();
+  const finalQueryOrText = cleanedMsg;
+  if (!finalQueryOrText) return;
+
   const isVideoReq = /\b(video|vdo|mp4)\b/i.test(finalQueryOrText);
-  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana)\b/i.test(finalQueryOrText);
+  const isAudioReq = /\b(song|music|audio|mp3|play|gana|gaana|bajao)\b/i.test(finalQueryOrText);
 
   if ((isVideoReq || isAudioReq || isYouTubeUrl(finalQueryOrText)) && finalQueryOrText.length > 2) {
     let query = finalQueryOrText
-      .replace(/\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|dewani|bot|babu|baby|bby|jan|simi)\b/gi, " ")
+      .replace(
+        /\b(video|vdo|mp4|song|music|audio|mp3|play|gana|gaana|bajao|dewani|bot|babu|baby|bby|jan|simi|sunao|suna|do)\b/gi,
+        " "
+      )
       .replace(/\s+/g, " ")
       .trim();
+
     if (isYouTubeUrl(finalQueryOrText)) query = finalQueryOrText;
 
     if (query) {
@@ -468,6 +564,8 @@ async function sendReply({ api, message, usersData, customText }) {
 
   return handleAI(api, message, finalQueryOrText, usersData);
 }
+
+/* ─────────────── EXPORT ─────────────── */
 
 module.exports = {
   config: {
@@ -491,7 +589,7 @@ module.exports = {
     if (!msg?.body || wasHandled(msg.messageID)) return;
     if (!shouldTrigger(api, msg)) return;
 
-    await new Promise((resolve) => setTimeout(resolve, RESPONSE_DELAY_MS));
+    await new Promise((r) => setTimeout(r, RESPONSE_DELAY_MS));
     if (wasHandled(msg.messageID)) return;
     return sendReply({ api, message: msg, usersData });
   }
