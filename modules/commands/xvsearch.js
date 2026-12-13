@@ -1,11 +1,13 @@
 const axios = require("axios");
+const fs = require("fs");
+const path = require("path");
 
 module.exports = {
   config: {
     name: "xvsearch",
     aliases: ["xvideos", "xv"],
     version: "1.0.0",
-    description: "XVideos par video search karein (Sirf Admins ke liye)",
+    description: "XVideos se video search kar ke direct video send karein (Admin Only)",
     usage: "{prefix}xvsearch [query]",
     credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
@@ -22,35 +24,58 @@ module.exports = {
       return api.sendMessage("❌ Please kuch search karne ke liye likhen. Maslan: #xvsearch stepmother", threadID, messageID);
     }
 
-    api.sendMessage(`🔍 "${query}" ke liye results dhoonde ja rahe hain...`, threadID, messageID);
+    api.sendMessage(`🔍 "${query}" ke liye video talaash ki ja rahi hai...`, threadID, messageID);
 
     try {
       // API se data mangwana
       const res = await axios.get(`https://azadx69x.is-a.dev/api/xvideossearch?q=${encodeURIComponent(query)}`);
-      const results = res.data;
+      const results = res.data.result || res.data;
 
-      if (!results || results.length === 0) {
-        return api.sendMessage("❌ Maaf kijiye, koi result nahi mila.", threadID, messageID);
+      if (!results || !Array.isArray(results) || results.length === 0) {
+        return api.sendMessage("❌ Maaf kijiye, koi video nahi mili.", threadID, messageID);
       }
 
-      // Results ko Roman Urdu mein format karna
-      let msg = `🔞 XVideos Search Results (Admin Access):\n\n`;
-      const limit = results.length > 5 ? 5 : results.length;
+      // Pehli video ka direct download/stream link uthana (API structure par depend karta hai)
+      const video = results[0];
+      const videoUrl = video.videoUrl || video.files?.high || video.files?.low || video.url;
 
-      for (let i = 0; i < limit; i++) {
-        const video = results[i];
-        msg += `${i + 1}. 📺 Unwan: ${video.title}\n`;
-        msg += `⏱️ Waqt: ${video.duration || 'N/A'}\n`;
-        msg += `🔗 Link: ${video.url}\n\n`;
+      if (!videoUrl) {
+        return api.sendMessage("❌ Is video ka direct streaming link dastiyab nahi hai.", threadID, messageID);
       }
 
-      msg += `💡 Tip: Video dekhne ke liye link ko copy kar ke browser mein paste karein.`;
+      // Agar direct video file link hai toh download kar ke bhejna
+      api.sendMessage(`📥 "${video.title || 'Video'}" download ki ja rahi hai, bara-e-karam intezaar karein...`, threadID, messageID);
 
-      return api.sendMessage(msg, threadID, messageID);
+      const videoStream = await axios({
+        method: 'GET',
+        url: videoUrl,
+        responseType: 'stream'
+      });
+
+      const cachePath = path.join(__dirname, "cache", `video_${Date.now()}.mp4`);
+      const writer = fs.createWriteStream(cachePath);
+
+      videoStream.data.pipe(writer);
+
+      writer.on('finish', () => {
+        api.sendMessage({
+          body: `🔞 Unwan: ${video.title || 'N/A'}\n⏱️ Waqt: ${video.duration || 'N/A'}`,
+          attachment: fs.createReadStream(cachePath)
+        }, threadID, () => {
+          // File delete karna after sending
+          if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
+        }, messageID);
+      });
+
+      writer.on('error', (err) => {
+        global.logger.error(`Error saving video: ${err.message}`);
+        api.sendMessage("❌ Video download karne mein masla hua.", threadID, messageID);
+        if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
+      });
 
     } catch (error) {
       global.logger.error(`Error in xvsearch command: ${error.message}`);
-      return api.sendMessage("❌ API se contact karne mein masla ho raha hai. Thori der baad koshish karein.", threadID, messageID);
+      return api.sendMessage("❌ API ya download karne mein error agaya hai.", threadID, messageID);
     }
   }
 };
