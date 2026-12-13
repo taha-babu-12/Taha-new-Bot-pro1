@@ -8,7 +8,7 @@ let createCanvas, loadImage;
 try { ({ createCanvas, loadImage } = require("canvas")); } catch {}
 
 const BASE    = "https://xncdi.vercel.app";
-const TMP_DIR = path.join(process.cwd(), "scripts", "tmp");
+const TMP_DIR = path.join(process.cwd(), "cache");
 fs.ensureDirSync(TMP_DIR);
 
 const truncate = (str = "", max = 50) => str.length > max ? str.slice(0, max - 1) + "…" : str;
@@ -29,8 +29,8 @@ const THUMB_GRADIENTS = [
     ["#1a0c3d", "#351a7a"],
 ];
 
-function react(botApi, event, emoji) {
-    try { botApi.setMessageReaction(emoji, event.messageID, () => {}, true); } catch (_) {}
+function react(botApi, messageID, emoji) {
+    try { botApi.setMessageReaction(emoji, messageID, () => {}, true); } catch (_) {}
 }
 
 async function fetchRetry(url, params = {}, timeout = 20000) {
@@ -247,140 +247,155 @@ module.exports = {
     aliases: ["xvid", "xvi"],
     version: "1.0.0",
     description: "XVideos se video search kar ke direct video send karein (Admin Only)",
-    usage: "{prefix}xvsearch [query]",
-    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
+    usage: "{prefix}xncdi [query]",
+    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
     hasPrefix: true,
     permission: "ADMIN",
     cooldown: 5,
     category: "NSFW"
   },
 
-    onStart: async function ({ args, event, message, api: botApi, commandName }) {
-        const { senderID } = event;
+  run: async function ({ api, message, args }) {
+    const { threadID, messageID, senderID } = message;
 
-        if (!args[0]) {
-            react(botApi, event, "❌");
-            return message.reply(
-                "🔞 xɴᴄᴅɪ — ᴜꜱᴀɢᴇ\n" +
-                "━━━━━━━━━━━━━━━━\n" +
-                "◈ .xncdi [keyword]\n" +
-                "◈ .xncdi trending\n" +
-                "◈ .xncdi trending bangla\n" +
-                "◈ .xncdi trending hentai"
-            );
-        }
+    if (!args[0]) {
+      react(api, messageID, "❌");
+      return api.sendMessage(
+        "🔞 xɴᴄᴅɪ — ᴜꜱᴀɢᴇ\n" +
+        "━━━━━━━━━━━━━━━━\n" +
+        "◈ .xncdi [keyword]\n" +
+        "◈ .xncdi trending\n" +
+        "◈ .xncdi trending bangla\n" +
+        "◈ .xncdi trending hentai",
+        threadID,
+        messageID
+      );
+    }
 
-        const isTrending = args[0].toLowerCase() === "trending";
-        const query      = isTrending ? args.slice(1).join(" ").trim() : args.join(" ").trim();
+    const isTrending = args[0].toLowerCase() === "trending";
+    const query      = isTrending ? args.slice(1).join(" ").trim() : args.join(" ").trim();
 
-        react(botApi, event, "🔍");
+    react(api, messageID, "🔍");
 
-        try {
-            let results;
-            if (isTrending) {
-                const { data } = await fetchRetry(`${BASE}/trending`, query ? { category: query } : {});
-                results = (data.results || data || []).slice(0, 8);
-            } else {
-                const { data } = await fetchRetry(`${BASE}/search`, { q: query, page: 1, sort: "relevance" });
-                results = (data.results || []).slice(0, 8);
-            }
+    try {
+      let results;
+      if (isTrending) {
+        const { data } = await fetchRetry(`${BASE}/trending`, query ? { category: query } : {});
+        results = (data.results || data || []).slice(0, 8);
+      } else {
+        const { data } = await fetchRetry(`${BASE}/search`, { q: query, page: 1, sort: "relevance" });
+        results = (data.results || []).slice(0, 8);
+      }
 
-            if (!results.length) {
-                react(botApi, event, "❌");
-                return message.reply(`⌀ ɴᴏ ʀᴇꜱᴜʟᴛꜱ ꜰᴏʀ "${query || "trending"}"`);
-            }
+      if (!results.length) {
+        react(api, messageID, "❌");
+        return api.sendMessage(`⌀ ɴᴏ ʀᴇꜱᴜʟᴛꜱ ꜰᴏʀ "${query || "trending"}"`, threadID, messageID);
+      }
 
-            react(botApi, event, "✅");
+      react(api, messageID, "✅");
 
-            const imgPath = path.join(TMP_DIR, `xncdi_list_${Date.now()}.jpg`);
-            let sent;
+      const imgPath = path.join(TMP_DIR, `xncdi_list_${Date.now()}.jpg`);
+      let sentMessageID;
 
-            const card = await makeXncdiCard(results, query, isTrending);
-            if (card) {
-                await fs.writeFile(imgPath, card.toBuffer("image/jpeg", { quality: 0.92 }));
-                sent = await message.reply({ body: "", attachment: fs.createReadStream(imgPath) });
-                setTimeout(() => fs.unlink(imgPath).catch(() => {}), 30_000);
-            } else {
-                sent = await message.reply(
-                    `🔞 ${isTrending ? "Trending" : `"${truncate(query, 30)}"`}\n` +
-                    `━━━━━━━━━━━━━━━━\n\n` +
-                    results.map((r, i) =>
-                        `[${i + 1}] ${truncate(r.title)}\n    ⏱ ${r.duration || "?"} │ 👁 ${r.views || "?"} │ ${r.quality || "?"}`
-                    ).join("\n\n") +
-                    `\n\n━━━━━━━━━━━━━━━━\n◈ ʀᴇᴘʟʏ 1-${results.length} ᴛᴏ ꜱᴛʀᴇᴀᴍ`
-                );
-            }
+      const card = await makeXncdiCard(results, query, isTrending);
+      if (card) {
+        await fs.writeFile(imgPath, card.toBuffer("image/jpeg", { quality: 0.92 }));
+        await new Promise((resolve) => {
+          api.sendMessage({ body: "", attachment: fs.createReadStream(imgPath) }, threadID, (err, info) => {
+            if (info && info.messageID) sentMessageID = info.messageID;
+            resolve();
+          }, messageID);
+        });
+        setTimeout(() => fs.unlink(imgPath).catch(() => {}), 30_000);
+      } else {
+        const fallbackText = 
+          `🔞 ${isTrending ? "Trending" : `"${truncate(query, 30)}"`}\n` +
+          `━━━━━━━━━━━━━━━━\n\n` +
+          results.map((r, i) =>
+            `[${i + 1}] ${truncate(r.title)}\n    ⏱ ${r.duration || "?"} │ 👁 ${r.views || "?"} │ ${r.quality || "?"}`
+          ).join("\n\n") +
+          `\n\n━━━━━━━━━━━━━━━━\n◈ ʀᴇᴘʟʏ 1-${results.length} ᴛᴏ ꜱᴛʀᴇᴀᴍ`;
+        
+        await new Promise((resolve) => {
+          api.sendMessage(fallbackText, threadID, (err, info) => {
+            if (info && info.messageID) sentMessageID = info.messageID;
+            resolve();
+          }, messageID);
+        });
+      }
 
-            if (sent?.messageID) {
-                global.GoatBot.onReply.set(sent.messageID, {
-                    commandName,
-                    messageID: sent.messageID,
-                    author:    senderID,
-                    results,
-                });
-            }
+      if (sentMessageID) {
+        const replies = global.client.replies.get(threadID) || [];
+        replies.push({
+          command: this.config.name,
+          messageID: sentMessageID,
+          expectedSender: senderID,
+          data: { results }
+        });
+        global.client.replies.set(threadID, replies);
+      }
 
-        } catch (err) {
-            react(botApi, event, "❌");
-            return message.reply(`⌀ ꜰᴀɪʟᴇᴅ: ${err.message}`);
-        }
-    },
+    } catch (err) {
+      react(api, messageID, "❌");
+      return api.sendMessage(`⌀ ꜰᴀɪʟᴇᴅ: ${err.message}`, threadID, messageID);
+    }
+  },
 
-    onReply: async function ({ event, Reply, message, api: botApi }) {
-        if (event.senderID !== Reply.author) return;
+  handleReply: async function ({ api, message, args, replyData }) {
+    const { threadID, messageID, senderID, body } = message;
+    const { results } = replyData;
 
-        const num = parseInt(event.body?.trim());
-        if (isNaN(num) || num < 1 || num > Reply.results.length) {
-            return message.reply(`⌀ ᴇɴᴛᴇʀ 1–${Reply.results.length}`);
-        }
+    const num = parseInt(body?.trim());
+    if (isNaN(num) || num < 1 || num > results.length) {
+      return api.sendMessage(`⌀ ᴇɴᴛᴇʀ 1–${results.length}`, threadID, messageID);
+    }
 
-        react(botApi, event, "📥");
+    react(api, messageID, "📥");
 
-        try { botApi.unsendMessage(Reply.messageID); } catch {}
-        global.GoatBot.onReply.delete(Reply.messageID);
+    try { api.unsendMessage(messageID); } catch {}
 
-        const selected = Reply.results[num - 1];
+    const selected = results[num - 1];
 
-        try {
-            const { data } = await fetchRetry(`${BASE}/video-source`, { url: selected.url }, 35000);
+    try {
+      const { data } = await fetchRetry(`${BASE}/video-source`, { url: selected.url }, 35000);
 
-            const streamUrl =
-                data.best || data.hq || data.lq ||
-                Object.values(data.qualities || {})[0] || null;
+      const streamUrl =
+        data.best || data.hq || data.lq ||
+        Object.values(data.qualities || {})[0] || null;
 
-            if (!streamUrl) {
-                react(botApi, event, "❌");
-                return message.reply("⌀ ɴᴏ ꜱᴛʀᴇᴀᴍ ᴜʀʟ ꜰᴏᴜɴᴅ");
-            }
+      if (!streamUrl) {
+        react(api, messageID, "❌");
+        return api.sendMessage("⌀ ɴᴏ ꜱᴛʀᴇᴀᴍ ᴜʀʟ ꜰᴏᴜɴᴅ", threadID, messageID);
+      }
 
-            const tmpPath = path.join(TMP_DIR, `xncdi_${Date.now()}.mp4`);
-            const writer  = fs.createWriteStream(tmpPath);
-            const res     = await axios({
-                method: "get", url: streamUrl, responseType: "stream",
-                timeout: 120000,
-            });
+      const tmpPath = path.join(TMP_DIR, `xncdi_${Date.now()}.mp4`);
+      const writer  = fs.createWriteStream(tmpPath);
+      const res     = await axios({
+        method: "get", url: streamUrl, responseType: "stream",
+        timeout: 120000,
+      });
 
-            await new Promise((resolve, reject) => {
-                res.data.pipe(writer);
-                writer.on("finish", resolve);
-                writer.on("error", reject);
-                res.data.on("error", reject);
-            });
+      await new Promise((resolve, reject) => {
+        res.data.pipe(writer);
+        writer.on("finish", resolve);
+        writer.on("error", reject);
+        res.data.on("error", reject);
+      });
 
-            const stat = fs.statSync(tmpPath);
-            if (stat.size < 1024) {
-                fs.unlink(tmpPath).catch(() => {});
-                react(botApi, event, "❌");
-                return message.reply("⌀ ᴇᴍᴘᴛʏ ꜰɪʟᴇ — ʀᴇᴛʀʏ");
-            }
+      const stat = fs.statSync(tmpPath);
+      if (stat.size < 1024) {
+        fs.unlink(tmpPath).catch(() => {});
+        react(api, messageID, "❌");
+        return api.sendMessage("⌀ ᴇᴍᴘᴛʏ ꜰɪʟᴇ — ʀᴇᴛʀʏ", threadID, messageID);
+      }
 
-            react(botApi, event, "✅");
-            await message.reply({ body: "", attachment: fs.createReadStream(tmpPath) });
-            setTimeout(() => fs.unlink(tmpPath).catch(() => {}), 30_000);
+      react(api, messageID, "✅");
+      await api.sendMessage({ body: "", attachment: fs.createReadStream(tmpPath) }, threadID, messageID);
+      setTimeout(() => fs.unlink(tmpPath).catch(() => {}), 30_000);
 
-        } catch (err) {
-            react(botApi, event, "❌");
-            return message.reply(`⌀ ꜱᴛʀᴇᴀᴍ ꜰᴀɪʟᴇᴅ: ${err.message}`);
-        }
-    },
+    } catch (err) {
+      react(api, messageID, "❌");
+      return api.sendMessage(`⌀ ꜱᴛʀᴇᴀᴍ ꜰᴀɪʟᴇᴅ: ${err.message}`, threadID, messageID);
+    }
+  }
 };
