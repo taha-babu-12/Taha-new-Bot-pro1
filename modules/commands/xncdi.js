@@ -248,7 +248,7 @@ module.exports = {
     version: "1.0.0",
     description: "XVideos se video search kar ke direct video send karein (Admin Only)",
     usage: "{prefix}xncdi [query]",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: true,
     permission: "ADMIN",
     cooldown: 5,
