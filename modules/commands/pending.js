@@ -1,133 +1,83 @@
-module.exports = {
-  config: {
-    name: "pending",
-    aliases: ["pendinglist", "duyet"],
-    version: "1.0.0",
-    description: "Approve or decline pending message requests and threads",
-    usage: "{prefix}pending",
-    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
-    hasPrefix: true,
-    permission: "OWNER",
-    cooldown: 5,
-    category: "ADMIN"
-  },
-
-  run: async function({ api, message, args }) {
-    const { threadID, messageID, senderID } = message;
-
-    const allowedUID = "61590284352509";
-    const isOwner = senderID === global.config.ownerID || senderID === allowedUID;
-
-    if (!isOwner) {
-      return api.sendMessage("❌ Sirf Bot Owner ya authorized UID hi is command ka use kar sakte hain.", threadID, messageID);
-    }
-
-    try {
-      const getList = (limit, tags) => new Promise((resolve, reject) => {
-        api.getThreadList(limit, null, tags, (err, list) => {
-          if (err) return reject(err);
-          resolve(list || []);
-        });
-      });
-
-      const [pendingList, otherList] = await Promise.all([
-        getList(20, ["PENDING"]).catch(() => []),
-        getList(20, ["OTHER"]).catch(() => [])
-      ]);
-
-      const combined = [...pendingList, ...otherList].filter(
-        (thread, index, self) => index === self.findIndex((t) => t.threadID === thread.threadID)
-      );
-
-      if (!combined.length) {
-        return api.sendMessage("✅ Koi bhi pending request ya thread nahi mila.", threadID, messageID);
-      }
-
-      let msg = "📝 [ PENDING REQUESTS LIST ]\n\n";
-      combined.forEach((item, index) => {
-        const name = item.name || "Unnamed / Private Chat";
-        msg += `${index + 1}. ${name}\nID: ${item.threadID}\n\n`;
-      });
-
-      msg += "👉 Reply karein number ke saath approve karne ke liye (Jaise: 1 ya 1 2 ya all)\n👉 Cancel karne ke liye 'del' ya 'cancel' ke saath number reply karein (Jaise: del 1).";
-
-      return api.sendMessage(msg, threadID, (err, info) => {
-        if (err) return;
-        global.client.replies.set(info.messageID, {
-          commandName: "pending",
-          author: senderID,
-          pendingThreads: combined
-        });
-      }, messageID);
-
-    } catch (error) {
-      global.logger.error(`Error in pending: ${error.message}`);
-      return api.sendMessage("❌ Pending list fetch karne me error aaya.", threadID, messageID);
-    }
-  },
-
-  handleReply: async function({ api, message, replyData }) {
-    const { threadID, messageID, senderID, body } = message;
-
-    const allowedUID = "61590284352509";
-    const isOwner = senderID === global.config.ownerID || senderID === allowedUID;
-
-    if (!isOwner && senderID !== replyData.author) {
-      return api.sendMessage("⚠️ Sirf Bot Owner ya authorized UID hi reply kar sakte hain.", threadID, messageID);
-    }
-
-    try {
-      const input = body.trim().toLowerCase();
-      const { pendingThreads } = replyData;
-
-      // Agar delete/reject karna ho
-      if (input.startsWith("del") || input.startsWith("cancel")) {
-        const indexes = input.replace(/del|cancel/g, "").trim().split(/\s+/).map(n => parseInt(n) - 1);
-        let deletedCount = 0;
-
-        for (const idx of indexes) {
-          if (!isNaN(idx) && pendingThreads[idx]) {
-            await new Promise((res) => {
-              api.deleteThread(pendingThreads[idx].threadID, () => res());
-            });
-            deletedCount++;
-          }
-        }
-
-        global.client.replies.delete(message.messageReply.messageID);
-        return api.sendMessage(`🗑️ ${deletedCount} thread(s) successfully reject/delete kar diye gaye.`, threadID, messageID);
-      }
-
-      // Agar approve karna ho
-      let selectedIndexes = [];
-
-      if (input === "all") {
-        selectedIndexes = pendingThreads.map((_, i) => i);
-      } else {
-        selectedIndexes = input.split(/\s+/).map(n => parseInt(n) - 1).filter(n => !isNaN(n));
-      }
-
-      if (!selectedIndexes.length) {
-        return api.sendMessage("⚠️ Kripya sahi index number enter karein.", threadID, messageID);
-      }
-
-      let approvedCount = 0;
-      for (const idx of selectedIndexes) {
-        const targetThread = pendingThreads[idx];
-        if (targetThread) {
-          await new Promise((res) => {
-            api.sendMessage(" Connected successfully! This thread has been approved by admin.", targetThread.threadID, () => res());
-          });
-          approvedCount++;
-        }
-      }
-
-      global.client.replies.delete(message.messageReply.messageID);
-      return api.sendMessage(`✅ ${approvedCount} thread(s) successfully approve kar diye gaye!`, threadID, messageID);
-
-    } catch (error) {
-      global.logger.error(`Error in pending handleReply: ${error.message}`);
-      return api.sendMessage("❌ Request process karne me error aaya.", threadID, messageID);
-    }
-  }
+module.exports.config = {
+        name: "pending",
+        version: "1.0.5",
+        credits: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
+        hasPermssion: 2,
+        description: "Manage bot's waiting messages",
+        commandCategory: "system",
+        cooldowns: 5
 };
+
+module.exports.languages = {
+    "vi": {
+        "invaildNumber": "%1 không phải là một con số hợp lệ",
+        "cancelSuccess": "Đã từ chối thành công %1 nhóm!",
+        "notiBox": "Box của bạn đã được admin phê duyệt để có thể sử dụng bot",
+        "approveSuccess": "Đã phê duyệt thành công %1 nhóm!",
+
+        "cantGetPendingList": "Không thể lấy danh sách các nhóm đang chờ!",
+        "returnListPending": "「PENDING」❮ Tổng số nhóm cần duyệt: %1 nhóm ❯\n\n%2",
+        "returnListClean": "「PENDING」Hiện tại không có nhóm nào trong hàng chờ"
+    },
+    "en": {
+        "invaildNumber": "%1 is not an invalid number",
+        "cancelSuccess": "Refused %1 thread!",
+        "notiBox": "𝐓𝐀𝐇𝐀-𝐁𝐀𝐁𝐔 𝐁𝐎𝐒𝐒 𝐍𝐄 𝐀𝐏𝐏𝐑𝐎𝐕𝐄 𝐃𝐄 𝐃𝐈𝐘𝐀 𝐀𝐏𝐊𝐄 𝐆𝐑𝐎𝐔𝐏 𝐊𝐎 𝐀𝐁 𝐌𝐀𝐙𝐘 𝐊𝐀𝐑𝐎 𝐄𝐍𝐉𝐎𝐘 𝐊𝐀𝐑𝐎 𝐁𝐎𝐓 𝐉𝐀𝐍𝐔 𝐊𝐎🥀!\nuse [.]help for more info :>",
+        "approveSuccess": "Approved successfully %1 threads!",
+
+        "cantGetPendingList": "Can't get the pending list!",
+        "returnListPending": "»「PENDING」«❮ The whole number of threads to approve is: %1 thread ❯\n\n%2",
+        "returnListClean": "「PENDING」Shaan Koi Pending List Nahi Hai"
+    }
+}
+
+module.exports.handleReply = async function({ api, event, handleReply, getText }) {
+    if (String(event.senderID) !== String(handleReply.author)) return;
+    const { body, threadID, messageID } = event;
+    var count = 0;
+
+    if (isNaN(body) && body.indexOf("c") == 0 || body.indexOf("cancel") == 0) {
+        const index = (body.slice(1, body.length)).split(/\s+/);
+        for (const singleIndex of index) {
+            console.log(singleIndex);
+            if (isNaN(singleIndex) || singleIndex <= 0 || singleIndex > handleReply.pending.length) return api.sendMessage(getText("invaildNumber", singleIndex), threadID, messageID);
+            api.removeUserFromGroup(api.getCurrentUserID(), handleReply.pending[singleIndex - 1].threadID);
+            count+=1;
+        }
+        return api.sendMessage(getText("cancelSuccess", count), threadID, messageID);
+    }
+    else {
+        const index = body.split(/\s+/);
+        for (const singleIndex of index) {
+            if (isNaN(singleIndex) || singleIndex <= 0 || singleIndex > handleReply.pending.length) return api.sendMessage(getText("invaildNumber", singleIndex), threadID, messageID);
+            api.sendMessage(getText("notiBox"), handleReply.pending[singleIndex - 1].threadID);
+            count+=1;
+        }
+        return api.sendMessage(getText("approveSuccess", count), threadID, messageID);
+    }
+}
+
+module.exports.run = async function({ api, event, getText }) {
+        const { threadID, messageID } = event;
+    const commandName = this.config.name;
+    var msg = "", index = 1;
+
+    try {
+                var spam = await api.getThreadList(100, null, ["OTHER"]) || [];
+                var pending = await api.getThreadList(100, null, ["PENDING"]) || [];
+        } catch (e) { return api.sendMessage(getText("cantGetPendingList"), threadID, messageID) }
+
+        const list = [...spam, ...pending].filter(group => group.isSubscribed && group.isGroup);
+
+    for (const single of list) msg += `${index++}/ ${single.name}(${single.threadID})\n`;
+
+    if (list.length != 0) return api.sendMessage(getText("returnListPending", list.length, msg), threadID, (error, info) => {
+                global.client.handleReply.push({
+            name: commandName,
+            messageID: info.messageID,
+            author: event.senderID,
+            pending: list
+        })
+        }, messageID);
+    else return api.sendMessage(getText("returnListClean"), threadID, messageID);
+}
