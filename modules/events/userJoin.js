@@ -1,4 +1,3 @@
-const { getTime } = global.utils || {};
 const axios = require("axios");
 const fs = require("fs-extra");
 const path = require("path");
@@ -9,6 +8,7 @@ if (!global.temp.welcomeEvent) global.temp.welcomeEvent = {};
 if (!global.temp.leaveEvent) global.temp.leaveEvent = {};
 
 const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const CREATOR = "Created By TAHA KHAN";
 
 function rgba(hex, alpha) {
     if (!hex || typeof hex !== "string") return `rgba(168,85,255,${alpha})`;
@@ -365,7 +365,7 @@ async function createWelcomeCard(d) {
     ctx.textBaseline = "middle";
     setFont(ctx, 22, "normal");
     ctx.fillStyle = rgba("#ffffff", 0.55);
-    ctx.fillText("Created By TAHA KHAN", W / 2, 828);
+    ctx.fillText(CREATOR, W / 2, 828);
 
     return canvas.toBuffer("image/png");
 }
@@ -420,7 +420,7 @@ async function createLeaveCard(d) {
     ctx.textBaseline = "middle";
     setFont(ctx, 22, "normal");
     ctx.fillStyle = rgba("#ffffff", 0.55);
-    ctx.fillText("Created By TAHA KHAN", W / 2, 828);
+    ctx.fillText(CREATOR, W / 2, 828);
 
     return canvas.toBuffer("image/png");
 }
@@ -493,7 +493,7 @@ async function createBotCard(d) {
     ctx.textBaseline = "middle";
     setFont(ctx, 18, "normal");
     ctx.fillStyle = rgba("#ffffff", 0.5);
-    ctx.fillText("Created By TAHA KHAN", W / 2, 836);
+    ctx.fillText(CREATOR, W / 2, 836);
 
     return canvas.toBuffer("image/png");
 }
@@ -579,43 +579,109 @@ async function resolveUserName(api, userID, fallback = "Member") {
     return fallback;
 }
 
-module.exports = {
-    config: {
-        name: "userJoin",
-        aliases: ["welcome", "leave"],
-        version: "1.2.0",
-        description: "Welcome and leave custom generated neon cards",
-        usage: "{prefix}userjoin",
-        credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
-        hasPrefix: false,
-        permission: "PUBLIC",
-        cooldown: 0,
-        category: "SYSTEM"
-    },
+function normalizeEvent(input) {
+    if (!input) return null;
+    if (input.event && (input.event.logMessageType || input.event.threadID)) {
+        return input.event;
+    }
+    if (input.message && (input.message.logMessageType || input.message.threadID)) {
+        return input.message;
+    }
+    return input;
+}
 
-    run: async function ({ api, message }) {
-        const { threadID, messageID } = message;
-        return api.sendMessage("User join & leave event handler is active.", threadID, messageID);
-    },
+async function processEvent(api, rawEvent) {
+    const event = normalizeEvent(rawEvent);
+    if (!event) return;
 
-    handleEvent: async function ({ api, message, event: passedEvent }) {
-        const event = message || passedEvent;
-        if (!event || !event.threadID) return;
+    const threadID = event.threadID || event.threadId;
+    const messageID = event.messageID || event.messageId;
+    if (!threadID || !api || typeof api.sendMessage !== "function") return;
 
-        const { threadID, messageID } = event;
+    const logType = event.logMessageType || event.type;
 
-        let botID = global.client?.botID;
-        if (!botID && api && typeof api.getCurrentUserID === "function") {
+    let botID = global.client?.botID || global.GoatBot?.botID;
+    if (!botID && typeof api.getCurrentUserID === "function") {
+        try {
+            botID = api.getCurrentUserID();
+        } catch (e) {}
+    }
+
+    if (logType === "log:unsubscribe" || logType === "event:unsubscribe") {
+        try {
+            const leftID = event.logMessageData?.leftParticipantFbId || event.leftParticipantFbId;
+            if (!leftID || (botID && String(leftID) === String(botID))) return;
+
+            let threadData = null;
             try {
-                botID = api.getCurrentUserID();
+                if (global.Thread && typeof global.Thread.findOne === "function") {
+                    threadData = await global.Thread.findOne({ threadID });
+                }
             } catch (e) {}
-        }
 
-        if (event.logMessageType === "log:unsubscribe") {
+            if (threadData && threadData.settings && threadData.settings.leave === false) return;
+
+            const actorID = event.author || leftID;
+            const isKicked = String(actorID) !== String(leftID);
+
+            const userNameRaw = await resolveUserName(api, leftID, "Member");
+            const actorNameRaw = isKicked
+                ? await resolveUserName(api, actorID, "Admin")
+                : userNameRaw;
+
+            const group = await getGroupInfo(api, threadID, threadData);
+            const userAvatar = `https://graph.facebook.com/${leftID}/picture?width=720&height=720`;
+            const actorAvatar = `https://graph.facebook.com/${actorID}/picture?width=720&height=720`;
+
+            const leaveText = isKicked
+                ? `『 ᴍᴇᴍʙᴇʀ ʀᴇᴍᴏᴠᴇᴅ 』\n━━━━━━━━━━━━━━━━━━\n🚪 ${userNameRaw} was removed from ${group.name}.`
+                : `『 ɢᴏᴏᴅʙʏᴇ 』\n━━━━━━━━━━━━━━━━━━\n👋 ${userNameRaw} left ${group.name}.`;
+
             try {
-                const leftID = event.logMessageData?.leftParticipantFbId;
-                if (!leftID || (botID && String(leftID) === String(botID))) return;
+                const [userImg, actorImg, groupImg] = await Promise.all([
+                    fetchImage(userAvatar),
+                    fetchImage(actorAvatar),
+                    fetchImage(group.image)
+                ]);
 
+                const buffer = await createLeaveCard({
+                    groupImg,
+                    userImg,
+                    actorImg,
+                    userName: userNameRaw,
+                    actorName: actorNameRaw,
+                    isKicked,
+                    memberCount: group.memberCount,
+                    groupName: group.name,
+                    dateStr: new Date().toLocaleDateString(),
+                    timeStr: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                });
+
+                return await sendCard(api, threadID, messageID, buffer, leaveText, null, "leave");
+            } catch (error) {
+                safeLog("error", `[USERLEAVE] Card creation error: ${error.message}`);
+                return api.sendMessage(leaveText, threadID, messageID);
+            }
+        } catch (err) {
+            safeLog("error", `Error in userjoin leave handler: ${err.message}`);
+        }
+        return;
+    }
+
+    if (logType !== "log:subscribe" && logType !== "event:subscribe") return;
+
+    try {
+        const hours = new Date().getHours();
+        const prefix = global.config?.prefix || "#";
+        const nickNameBot = global.config?.nickNameBot || "";
+        const dataAddedParticipants = event.logMessageData?.addedParticipants || event.addedParticipants || [];
+
+        if (botID && dataAddedParticipants.some((item) => String(item.userFbId || item.id) === String(botID))) {
+            if (nickNameBot && typeof api.changeNickname === "function") {
+                try { api.changeNickname(nickNameBot, threadID, botID); } catch (e) {}
+            }
+
+            try {
                 let threadData = null;
                 try {
                     if (global.Thread && typeof global.Thread.findOne === "function") {
@@ -623,211 +689,177 @@ module.exports = {
                     }
                 } catch (e) {}
 
-                if (threadData && threadData.settings && threadData.settings.leave === false) return;
+                const group = await getGroupInfo(api, threadID, threadData);
+                const adderID = event.author;
 
-                const actorID = event.author || leftID;
-                const isKicked = String(actorID) !== String(leftID);
+                const botAvatar = `https://graph.facebook.com/${botID}/picture?width=720&height=720`;
+                const adderAvatar = adderID ? `https://graph.facebook.com/${adderID}/picture?width=720&height=720` : null;
 
-                const userNameRaw = await resolveUserName(api, leftID, "Member");
-                const actorNameRaw = isKicked
-                    ? await resolveUserName(api, actorID, "Admin")
-                    : userNameRaw;
+                const botNameRaw = await resolveUserName(api, botID, "BOT");
+                const adderNameRaw = await resolveUserName(api, adderID, "Admin");
+
+                const [botImg, groupImg, adderImg] = await Promise.all([
+                    fetchImage(botAvatar),
+                    fetchImage(group.image),
+                    fetchImage(adderAvatar)
+                ]);
+
+                const buffer = await createBotCard({
+                    botImg,
+                    groupImg,
+                    adderImg,
+                    botName: nickNameBot || botNameRaw || "BOT",
+                    groupName: group.name,
+                    adderName: adderNameRaw || "Unknown",
+                    memberCount: group.memberCount,
+                    adminCount: group.adminCount,
+                    prefix,
+                    dateStr: new Date().toLocaleDateString()
+                });
+
+                return await sendCard(api, threadID, messageID, buffer, null, null, "botjoin");
+            } catch (error) {
+                safeLog("error", `[USERJOIN] Bot card error: ${error.message}`);
+                return api.sendMessage(
+                    `╔═════════════════╗\n       📥 ɪɴᴠɪᴛᴀᴛɪᴏɴ ᴀᴄᴄᴇᴘᴛᴇᴅ\n╚═════════════════╝\n━━━━━━━━━━━━━━━━━━\n✨ ᴘʀᴇꜰɪx: [ ${prefix} ]\n📖 ᴛʏᴘᴇ [ ${prefix}help ] ᴛᴏ ꜱᴇᴇ ᴍʏ ᴍᴇɴᴜ`,
+                    threadID,
+                    messageID
+                );
+            }
+        }
+
+        if (!global.temp.welcomeEvent[threadID]) {
+            global.temp.welcomeEvent[threadID] = {
+                joinTimeout: null,
+                dataAddedParticipants: []
+            };
+        }
+
+        global.temp.welcomeEvent[threadID].dataAddedParticipants.push(...dataAddedParticipants);
+        clearTimeout(global.temp.welcomeEvent[threadID].joinTimeout);
+
+        global.temp.welcomeEvent[threadID].joinTimeout = setTimeout(async function () {
+            try {
+                let threadData = null;
+                try {
+                    if (global.Thread && typeof global.Thread.findOne === "function") {
+                        threadData = await global.Thread.findOne({ threadID });
+                    }
+                } catch (e) {}
+
+                if (threadData && threadData.settings && threadData.settings.welcome === false) {
+                    delete global.temp.welcomeEvent[threadID];
+                    return;
+                }
+
+                const addedParticipants = (global.temp.welcomeEvent[threadID] && global.temp.welcomeEvent[threadID].dataAddedParticipants) || [];
+                delete global.temp.welcomeEvent[threadID];
+
+                const userName = [];
+                const mentions = [];
+
+                for (const user of addedParticipants) {
+                    const uid = user.userFbId || user.id;
+                    const resolved = user.fullName || user.name || await resolveUserName(api, uid, "Member");
+                    userName.push(resolved);
+                    if (uid) {
+                        mentions.push({ tag: resolved, id: String(uid) });
+                    }
+                }
+
+                if (userName.length === 0) return;
 
                 const group = await getGroupInfo(api, threadID, threadData);
-                const userAvatar = `https://graph.facebook.com/${leftID}/picture?width=720&height=720`;
-                const actorAvatar = `https://graph.facebook.com/${actorID}/picture?width=720&height=720`;
+                const threadName = group.name;
+                const session = hours <= 10 ? "morning" : hours <= 12 ? "noon" : hours <= 18 ? "afternoon" : "evening";
 
-                const leaveText = isKicked
-                    ? `『 ᴍᴇᴍʙᴇʀ ʀᴇᴍᴏᴠᴇᴅ 』\n━━━━━━━━━━━━━━━━━━\n🚪 ${userNameRaw} was removed from ${group.name}.`
-                    : `『 ɢᴏᴏᴅʙʏᴇ 』\n━━━━━━━━━━━━━━━━━━\n👋 ${userNameRaw} left ${group.name}.`;
+                const welcomeMessage = `『 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ɢʀᴏᴜᴘ 』\n━━━━━━━━━━━━━━━━━━\n👋 ʜᴇʟʟᴏ, ${userName.join(", ")}!\n🏘️ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ: ${threadName}\n🕒 ʜᴀᴠᴇ 𝒶 𝑔𝑜𝑜𝒹 ${session}\n\n[ 📝 ɴᴏᴛᴇ: ᴘʟᴇᴀꜱᴇ ʀᴇᴀᴅ ᴛʜᴇ ɢʀᴏᴜᴘ ʀᴜʟᴇꜱ ᴄᴀʀᴇꜰᴜʟʟʏ ]`;
 
                 try {
-                    const [userImg, actorImg, groupImg] = await Promise.all([
+                    const firstUser = addedParticipants[0] || {};
+                    const firstUid = firstUser.userFbId || firstUser.id;
+                    const adderID = event.author;
+
+                    const userAvatar = firstUid
+                        ? `https://graph.facebook.com/${firstUid}/picture?width=720&height=720`
+                        : null;
+                    const adderAvatar = adderID
+                        ? `https://graph.facebook.com/${adderID}/picture?width=720&height=720`
+                        : null;
+
+                    const adderNameRaw = await resolveUserName(api, adderID, "Admin");
+
+                    const [userImg, adderImg, groupImg] = await Promise.all([
                         fetchImage(userAvatar),
-                        fetchImage(actorAvatar),
+                        fetchImage(adderAvatar),
                         fetchImage(group.image)
                     ]);
 
-                    const buffer = await createLeaveCard({
+                    const displayName = userName.length > 1
+                        ? `${userName[0]} +${userName.length - 1}`
+                        : userName[0];
+
+                    const buffer = await createWelcomeCard({
                         groupImg,
                         userImg,
-                        actorImg,
-                        userName: userNameRaw,
-                        actorName: actorNameRaw,
-                        isKicked,
+                        adderImg,
+                        userName: displayName,
                         memberCount: group.memberCount,
-                        groupName: group.name,
+                        groupName: threadName,
+                        adderName: adderNameRaw || "Unknown",
                         dateStr: new Date().toLocaleDateString(),
                         timeStr: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
                     });
 
-                    return await sendCard(api, threadID, messageID, buffer, leaveText, null, "leave");
+                    await sendCard(api, threadID, messageID, buffer, welcomeMessage, mentions, "welcome");
                 } catch (error) {
-                    safeLog("error", `[USERLEAVE] Card creation error: ${error.message}`);
-                    return api.sendMessage(leaveText, threadID, messageID);
+                    safeLog("error", `[USERJOIN] Card creation error: ${error.message}`);
+                    await api.sendMessage({
+                        body: welcomeMessage,
+                        mentions
+                    }, threadID, messageID);
                 }
-            } catch (err) {
-                safeLog("error", `Error in userjoin leave handleEvent: ${err.message}`);
+            } catch (innerErr) {
+                delete global.temp.welcomeEvent[threadID];
+                safeLog("error", `Error inside welcome timeout: ${innerErr.message}`);
             }
-            return;
-        }
+        }, 400);
+    } catch (err) {
+        safeLog("error", `Error in userjoin event handler: ${err.message}`);
+    }
+}
 
-        if (event.logMessageType !== "log:subscribe") return;
+module.exports = {
+    config: {
+        name: "userjoin",
+        aliases: ["welcome", "leave"],
+        version: "1.3.0",
+        description: "Welcome and leave custom generated neon cards",
+        usage: "{prefix}userjoin",
+        credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
+        hasPrefix: false,
+        permission: "PUBLIC",
+        cooldown: 0,
+        category: "SYSTEM"
+    },
 
-        try {
-            const hours = new Date().getHours();
-            const prefix = global.config?.prefix || "#";
-            const nickNameBot = global.config?.nickNameBot || "";
-            const dataAddedParticipants = event.logMessageData?.addedParticipants || [];
+    onStart: async function ({ api, event, message }) {
+        const ev = event || message;
+        if (!ev || !ev.threadID) return;
+        return api.sendMessage("User join & leave event handler is active.", ev.threadID, ev.messageID);
+    },
 
-            if (botID && dataAddedParticipants.some((item) => String(item.userFbId) === String(botID))) {
-                if (nickNameBot && typeof api.changeNickname === "function") {
-                    try { api.changeNickname(nickNameBot, threadID, botID); } catch (e) {}
-                }
+    run: async function ({ api, event, message }) {
+        const ev = event || message;
+        if (!ev || !ev.threadID) return;
+        return api.sendMessage("User join & leave event handler is active.", ev.threadID, ev.messageID);
+    },
 
-                try {
-                    let threadData = null;
-                    try {
-                        if (global.Thread && typeof global.Thread.findOne === "function") {
-                            threadData = await global.Thread.findOne({ threadID });
-                        }
-                    } catch (e) {}
+    onEvent: async function (ctx) {
+        return processEvent(ctx.api, ctx);
+    },
 
-                    const group = await getGroupInfo(api, threadID, threadData);
-                    const adderID = event.author;
-
-                    const botAvatar = `https://graph.facebook.com/${botID}/picture?width=720&height=720`;
-                    const adderAvatar = adderID ? `https://graph.facebook.com/${adderID}/picture?width=720&height=720` : null;
-
-                    const botNameRaw = await resolveUserName(api, botID, "BOT");
-                    const adderNameRaw = await resolveUserName(api, adderID, "Admin");
-
-                    const [botImg, groupImg, adderImg] = await Promise.all([
-                        fetchImage(botAvatar),
-                        fetchImage(group.image),
-                        fetchImage(adderAvatar)
-                    ]);
-
-                    const buffer = await createBotCard({
-                        botImg,
-                        groupImg,
-                        adderImg,
-                        botName: nickNameBot || botNameRaw || "BOT",
-                        groupName: group.name,
-                        adderName: adderNameRaw || "Unknown",
-                        memberCount: group.memberCount,
-                        adminCount: group.adminCount,
-                        prefix,
-                        dateStr: new Date().toLocaleDateString()
-                    });
-
-                    return await sendCard(api, threadID, messageID, buffer, null, null, "botjoin");
-                } catch (error) {
-                    safeLog("error", `[USERJOIN] Bot card error: ${error.message}`);
-                    return api.sendMessage(
-                        `╔═════════════════╗\n       📥 ɪɴᴠɪᴛᴀᴛɪᴏɴ ᴀᴄᴄᴇᴘᴛᴇᴅ\n╚═════════════════╝\n━━━━━━━━━━━━━━━━━━\n✨ ᴘʀᴇꜰɪx: [ ${prefix} ]\n📖 ᴛʏᴘᴇ [ ${prefix}help ] ᴛᴏ ꜱᴇᴇ ᴍʏ ᴍᴇɴᴜ`,
-                        threadID,
-                        messageID
-                    );
-                }
-            }
-
-            if (!global.temp.welcomeEvent[threadID]) {
-                global.temp.welcomeEvent[threadID] = {
-                    joinTimeout: null,
-                    dataAddedParticipants: []
-                };
-            }
-
-            global.temp.welcomeEvent[threadID].dataAddedParticipants.push(...dataAddedParticipants);
-            clearTimeout(global.temp.welcomeEvent[threadID].joinTimeout);
-
-            global.temp.welcomeEvent[threadID].joinTimeout = setTimeout(async function () {
-                try {
-                    let threadData = null;
-                    try {
-                        if (global.Thread && typeof global.Thread.findOne === "function") {
-                            threadData = await global.Thread.findOne({ threadID });
-                        }
-                    } catch (e) {}
-
-                    if (threadData && threadData.settings && threadData.settings.welcome === false) {
-                        delete global.temp.welcomeEvent[threadID];
-                        return;
-                    }
-
-                    const addedParticipants = (global.temp.welcomeEvent[threadID] && global.temp.welcomeEvent[threadID].dataAddedParticipants) || [];
-                    delete global.temp.welcomeEvent[threadID];
-
-                    const userName = [];
-                    const mentions = [];
-
-                    for (const user of addedParticipants) {
-                        const resolved = user.fullName || await resolveUserName(api, user.userFbId, "Member");
-                        userName.push(resolved);
-                        if (user.userFbId) {
-                            mentions.push({ tag: resolved, id: String(user.userFbId) });
-                        }
-                    }
-
-                    if (userName.length === 0) return;
-
-                    const group = await getGroupInfo(api, threadID, threadData);
-                    const threadName = group.name;
-                    const session = hours <= 10 ? "morning" : hours <= 12 ? "noon" : hours <= 18 ? "afternoon" : "evening";
-
-                    const welcomeMessage = `『 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴛʜᴇ ɢʀᴏᴜᴘ 』\n━━━━━━━━━━━━━━━━━━\n👋 ʜᴇʟʟᴏ, ${userName.join(", ")}!\n🏘️ ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ: ${threadName}\n🕒 ʜᴀᴠᴇ 𝒶 𝑔𝑜𝑜𝒹 ${session}\n\n[ 📝 ɴᴏᴛᴇ: ᴘʟᴇᴀꜱᴇ ʀᴇᴀᴅ ᴛʜᴇ ɢʀᴏᴜᴘ ʀᴜʟᴇꜱ ᴄᴀʀᴇꜰᴜʟʟʏ ]`;
-
-                    try {
-                        const firstUser = addedParticipants[0] || {};
-                        const adderID = event.author;
-
-                        const userAvatar = firstUser.userFbId
-                            ? `https://graph.facebook.com/${firstUser.userFbId}/picture?width=720&height=720`
-                            : null;
-                        const adderAvatar = adderID
-                            ? `https://graph.facebook.com/${adderID}/picture?width=720&height=720`
-                            : null;
-
-                        const adderNameRaw = await resolveUserName(api, adderID, "Admin");
-
-                        const [userImg, adderImg, groupImg] = await Promise.all([
-                            fetchImage(userAvatar),
-                            fetchImage(adderAvatar),
-                            fetchImage(group.image)
-                        ]);
-
-                        const displayName = userName.length > 1
-                            ? `${userName[0]} +${userName.length - 1}`
-                            : userName[0];
-
-                        const buffer = await createWelcomeCard({
-                            groupImg,
-                            userImg,
-                            adderImg,
-                            userName: displayName,
-                            memberCount: group.memberCount,
-                            groupName: threadName,
-                            adderName: adderNameRaw || "Unknown",
-                            dateStr: new Date().toLocaleDateString(),
-                            timeStr: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                        });
-
-                        await sendCard(api, threadID, messageID, buffer, welcomeMessage, mentions, "welcome");
-                    } catch (error) {
-                        safeLog("error", `[USERJOIN] Card creation error: ${error.message}`);
-                        await api.sendMessage({
-                            body: welcomeMessage,
-                            mentions
-                        }, threadID, messageID);
-                    }
-                } catch (innerErr) {
-                    delete global.temp.welcomeEvent[threadID];
-                    safeLog("error", `Error inside welcome timeout: ${innerErr.message}`);
-                }
-            }, 400);
-        } catch (err) {
-            safeLog("error", `Error in userjoin handleEvent: ${err.message}`);
-        }
+    handleEvent: async function (ctx) {
+        return processEvent(ctx.api, ctx);
     }
 };
