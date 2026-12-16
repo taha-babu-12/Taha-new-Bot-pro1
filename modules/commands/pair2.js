@@ -1,18 +1,37 @@
 const axios = require("axios");
-const { createCanvas, loadImage, registerFont } = require("canvas");
+const { createCanvas, loadImage } = require("canvas");
 const fs = require("fs");
 const path = require("path");
 
-// Profile Picture Token
+// Profile Picture Token (classic fallback — usually works fine)
 const FALLBACK_GRAPH_TOKEN = '6628568379%7Cc1e620fa708a1d5696fb991c1bde5662';
 
-// Gender Normalization Utility
-const { normalizeGender } = global.gender || { 
-    normalizeGender: (gender) => {
-        if (gender === 1 || gender === "FEMALE" || gender === "female") return "FEMALE";
-        if (gender === 2 || gender === "MALE" || gender === "male") return "MALE";
-        return null;
+// Safe Gender Normalizer (won't crash if global.gender missing or invalid)
+const normalizeGender = (global.gender && typeof global.gender.normalizeGender === 'function')
+  ? global.gender.normalizeGender
+  : (gender) => {
+      if (gender === 1 || gender === "FEMALE" || gender === "female") return "FEMALE";
+      if (gender === 2 || gender === "MALE" || gender === "male") return "MALE";
+      return null;
+    };
+
+// Safe image loader — falls back to placeholder if avatar fails
+const PLACEHOLDER_AVATAR = "https://i.imgur.com/6Q3LkKx.png";
+const safeLoadImage = async (url) => {
+  try {
+    return await loadImage(url);
+  } catch (e) {
+    try {
+      return await loadImage(PLACEHOLDER_AVATAR);
+    } catch (e2) {
+      // Last resort — draw a blank image
+      const blank = createCanvas(240, 240);
+      const bctx = blank.getContext("2d");
+      bctx.fillStyle = "#333";
+      bctx.fillRect(0, 0, 240, 240);
+      return blank;
     }
+  }
 };
 
 module.exports = {
@@ -33,37 +52,57 @@ module.exports = {
     const { threadID, messageID, senderID, mentions } = message;
 
     try {
-      // 1. Get Sender and Target Info
+      // ─── 1. Get Sender Info (with guard) ───
       const senderInfo = await api.getUserInfo(senderID);
-      const senderName = senderInfo[senderID].name;
-      const senderGender = normalizeGender(senderInfo[senderID].gender);
-
-      let targetID;
-      let targetName;
+      const senderData = senderInfo && senderInfo[senderID];
+      if (!senderData) {
+        return api.sendMessage("❌ User info nahi mili. Try again.", threadID, messageID);
+      }
+      const senderName = senderData.name || "Unknown";
+      const senderGender = normalizeGender(senderData.gender);
 
       const threadInfo = await api.getThreadInfo(threadID);
 
-      if (mentions && Object.keys(mentions).length > 0) {
+      let targetID;
+      let targetName;
+      const isMentioned = !!(mentions && Object.keys(mentions).length > 0);
+
+      // ─── 2. Determine Target ───
+      if (isMentioned) {
         targetID = Object.keys(mentions)[0];
-        targetName = mentions[targetID].replace(/@/g, "").trim();
+        const rawMention = mentions[targetID];
+        targetName = typeof rawMention === 'string'
+          ? rawMention.replace(/@/g, "").trim()
+          : (rawMention && rawMention.name) ? rawMention.name : "Unknown";
+
+        if (targetID === senderID) {
+          return api.sendMessage("😅 Khud se match nahi kar sakte! Kisi aur ko mention karo.", threadID, messageID);
+        }
       } else {
-        // Find match based on opposite gender
+        // Auto-pick based on opposite gender
         const targetGenderType = senderGender === "FEMALE" ? "MALE" : "FEMALE";
         let potentialMatches = [];
 
-        if (Array.isArray(threadInfo.userInfo)) {
+        if (Array.isArray(threadInfo?.userInfo)) {
           for (const user of threadInfo.userInfo) {
             if (user.id === senderID) continue;
             const userGender = normalizeGender(user.gender);
             if (userGender === targetGenderType) {
-              potentialMatches.push({ id: user.id, name: user.name });
+              potentialMatches.push({ id: user.id, name: user.name || "Unknown" });
             }
           }
         }
 
-        // Fallback if no opposite gender found
+        // Fallback: any other user in group
+        if (potentialMatches.length === 0 && Array.isArray(threadInfo?.userInfo)) {
+          potentialMatches = threadInfo.userInfo
+            .filter(u => u.id !== senderID)
+            .map(u => ({ id: u.id, name: u.name || "Unknown" }));
+        }
+
+        // Still empty → abort cleanly
         if (potentialMatches.length === 0) {
-          potentialMatches = threadInfo.userInfo.filter(u => u.id !== senderID);
+          return api.sendMessage("❌ Is group main koi match nahi mila. Kisi ko mention karo!", threadID, messageID);
         }
 
         const randomMatch = potentialMatches[Math.floor(Math.random() * potentialMatches.length)];
@@ -71,21 +110,21 @@ module.exports = {
         targetName = randomMatch.name;
       }
 
-      // 2. Prepare Canvas
+      // ─── 3. Prepare Canvas ───
       const width = 1200;
       const height = 750;
       const canvas = createCanvas(width, height);
       const ctx = canvas.getContext("2d");
 
-      // Background Design
+      // Background
       const gradient = ctx.createLinearGradient(0, 0, width, height);
-      gradient.addColorStop(0, "#0a0f1e");   
-      gradient.addColorStop(0.3, "#1a2639");  
-      gradient.addColorStop(1, "#1e2a3a");   
+      gradient.addColorStop(0, "#0a0f1e");
+      gradient.addColorStop(0.3, "#1a2639");
+      gradient.addColorStop(1, "#1e2a3a");
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, width, height);
 
-      // Star Dust Effect
+      // Star dust
       ctx.globalAlpha = 0.4;
       for (let i = 0; i < 100; i++) {
         ctx.fillStyle = '#ffffff';
@@ -95,20 +134,21 @@ module.exports = {
       }
       ctx.globalAlpha = 1;
 
-      // Title
-      ctx.font = 'bold 60px Sans';
+      // Title (valid font family)
+      ctx.font = 'bold 60px Arial, sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.shadowColor = '#ffd700';
       ctx.shadowBlur = 15;
-      ctx.fillText('✦ SOULMATES ✦', width/2 - 240, 70);
+      ctx.fillText('✦ SOULMATES ✦', width / 2 - 240, 70);
       ctx.shadowBlur = 0;
 
-      // 3. Download and Draw Avatars
-      const getAvatarUrl = (id) => `https://graph.facebook.com/${id}/picture?height=720&width=720&access_token=${FALLBACK_GRAPH_TOKEN}`;
-      
+      // ─── 4. Load Avatars Safely ───
+      const getAvatarUrl = (id) =>
+        `https://graph.facebook.com/${id}/picture?height=720&width=720&access_token=${FALLBACK_GRAPH_TOKEN}`;
+
       const [senderImg, targetImg] = await Promise.all([
-        loadImage(getAvatarUrl(senderID)),
-        loadImage(getAvatarUrl(targetID))
+        safeLoadImage(getAvatarUrl(senderID)),
+        safeLoadImage(getAvatarUrl(targetID))
       ]);
 
       const drawAvatar = (img, x, y) => {
@@ -117,12 +157,12 @@ module.exports = {
         ctx.shadowColor = '#ffd700';
         ctx.shadowBlur = 30;
         ctx.beginPath();
-        ctx.arc(x + size/2, y + size/2, size/2 + 5, 0, Math.PI * 2);
+        ctx.arc(x + size / 2, y + size / 2, size / 2 + 5, 0, Math.PI * 2);
         ctx.strokeStyle = '#ffd700';
         ctx.lineWidth = 6;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI * 2);
+        ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
         ctx.clip();
         ctx.drawImage(img, x, y, size, size);
         ctx.restore();
@@ -131,7 +171,7 @@ module.exports = {
       drawAvatar(senderImg, 150, 180);
       drawAvatar(targetImg, width - 390, 180);
 
-      // 4. Name Plates
+      // ─── 5. Name Plates ───
       const drawPlate = (name, x, y) => {
         const pWidth = 300;
         const pHeight = 65;
@@ -140,53 +180,84 @@ module.exports = {
         ctx.lineWidth = 3;
         ctx.fillRect(x, y, pWidth, pHeight);
         ctx.strokeRect(x, y, pWidth, pHeight);
-        
-        ctx.font = 'bold 30px Sans';
+
+        ctx.font = 'bold 30px Arial, sans-serif';
         ctx.fillStyle = '#ffd700';
-        const txtW = ctx.measureText(name).width;
-        ctx.fillText(name, x + (pWidth - txtW)/2, y + 42);
+        // Truncate if name too long
+        let displayName = name;
+        const maxWidth = pWidth - 30;
+        if (ctx.measureText(displayName).width > maxWidth) {
+          while (displayName.length > 3 && ctx.measureText(displayName + "...").width > maxWidth) {
+            displayName = displayName.slice(0, -1);
+          }
+          displayName += "...";
+        }
+        const txtW = ctx.measureText(displayName).width;
+        ctx.fillText(displayName, x + (pWidth - txtW) / 2, y + 42);
       };
 
       drawPlate(senderName, 120, 460);
       drawPlate(targetName, width - 420, 460);
 
-      // 5. Heart and Percentage
-      const isMentioned = !!(mentions && Object.keys(mentions).length > 0);
-      const lovePercent = isMentioned ? (Math.floor(Math.random() * 11) + 90) : (Math.floor(Math.random() * 31) + 70);
+      // ─── 6. Heart + Percentage ───
+      const lovePercent = isMentioned
+        ? (Math.floor(Math.random() * 11) + 90)
+        : (Math.floor(Math.random() * 31) + 70);
 
-      // Simple Heart
-      const cx = width/2, cy = 330, s = 80;
+      const cx = width / 2, cy = 330, s = 80;
       ctx.fillStyle = '#ff4757';
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.bezierCurveTo(cx - s, cy - s, cx - s*1.5, cy + s/2, cx, cy + s);
-      ctx.bezierCurveTo(cx + s*1.5, cy + s/2, cx + s, cy - s, cx, cy);
+      ctx.bezierCurveTo(cx - s, cy - s, cx - s * 1.5, cy + s / 2, cx, cy + s);
+      ctx.bezierCurveTo(cx + s * 1.5, cy + s / 2, cx + s, cy - s, cx, cy);
       ctx.fill();
 
-      ctx.font = 'bold 35px Sans';
+      ctx.font = 'bold 35px Arial, sans-serif';
       ctx.fillStyle = '#ffd700';
-      ctx.fillText(`♡ ${lovePercent}% MATCH ♡`, width/2 - 150, 570);
+      ctx.fillText(`♡ ${lovePercent}% MATCH ♡`, width / 2 - 150, 570);
 
-      // 6. Save and Send
-      const cachePath = path.join(__dirname, "cache", `pair_${Date.now()}.png`);
-      if (!fs.existsSync(path.join(__dirname, "cache"))) fs.mkdirSync(path.join(__dirname, "cache"));
-      
+      // ─── 7. Save and Send ───
+      const cacheDir = path.join(__dirname, "cache");
+      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+      const cachePath = path.join(cacheDir, `pair_${Date.now()}.png`);
+
       fs.writeFileSync(cachePath, canvas.toBuffer("image/png"));
 
-      const bodyText = `🦋 𝗬𝗼𝘂𝗿 ${isMentioned ? "𝗖𝗵𝗼𝘀𝗲𝗻" : "𝗥𝗮𝗻𝗱𝗼𝗺"} 𝗠𝗮𝘁𝗰𝗵 \n\n🌸 𝐘𝐎𝐔𝐑 𝐏𝐄𝐑𝐅𝐄𝐂𝐓 𝐒𝐎𝐔𝐋𝐌𝐀𝐓𝐄 🕊️\n\n🎀 𝗬𝗼𝘂: ${senderName}\n🎀 𝗠𝗮𝘁𝗰𝗵: ${targetName}\n━━━━━━━━━━━━━━━━━━━━━\n🎀 𝗖𝗼𝗺𝗽𝗮𝘁𝗶𝗯𝗶𝗹𝗶𝘁𝘆: ${lovePercent}% 🦋\n━━━━━━━━━━━━━━━━━━━━━`;
+      const bodyText =
+        `🦋 𝗬𝗼𝘂𝗿 ${isMentioned ? "𝗖𝗵𝗼𝘀𝗲𝗻" : "𝗥𝗮𝗻𝗱𝗼𝗺"} 𝗠𝗮𝘁𝗰𝗵 \n\n` +
+        `🌸 𝐘𝐎𝐔𝐑 𝐏𝐄𝐑𝐅𝐄𝐂𝐓 𝐒𝐎𝐔𝐋𝐌𝐀𝐓𝐄 🕊️\n\n` +
+        `🎀 𝗬𝗼𝘂: ${senderName}\n` +
+        `🎀 𝗠𝗮𝘁𝗰𝗵: ${targetName}\n` +
+        `━━━━━━━━━━━━━━━━━━━━━\n` +
+        `🎀 𝗖𝗼𝗺𝗽𝗮𝘁𝗶𝗯𝗶𝗹𝗶𝘁𝘆: ${lovePercent}% 🦋\n` +
+        `━━━━━━━━━━━━━━━━━━━━━`;
 
-      return api.sendMessage({
-        body: bodyText,
-        attachment: fs.createReadStream(cachePath),
-        mentions: [{ tag: targetName, id: targetID }]
-      }, threadID, (err) => {
-        if (!err) api.setMessageReaction("❤️", messageID);
-        if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
-      }, messageID);
+      return api.sendMessage(
+        {
+          body: bodyText,
+          attachment: fs.createReadStream(cachePath),
+          mentions: [{ tag: targetName, id: targetID }]
+        },
+        threadID,
+        (err) => {
+          if (!err) {
+            try { api.setMessageReaction("❤️", messageID); } catch (e) {}
+          }
+          // Cleanup
+          try { if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath); } catch (e) {}
+        },
+        messageID
+      );
 
     } catch (error) {
-      global.logger.error(`Error in pair2: ${error.message}`);
-      return api.sendMessage("❌ An error occurred while matching souls.", threadID, messageID);
+      // Safe logger + detailed error message
+      (global.logger || console).error(`[pair2] FULL ERROR: ${error.message}`);
+      (global.logger || console).error(error.stack);
+      return api.sendMessage(
+        `❌ Error in pair2:\n${error.message}`,
+        threadID,
+        messageID
+      );
     }
   }
 };
