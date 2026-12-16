@@ -5,8 +5,8 @@ const os = require("os");
 
 module.exports = {
   config: {
-    name: "up",
-    aliases: ["uptime"],
+    name: "upt",
+    aliases: ["upt"],
     version: "1.0.0",
     description: "Displays bot statistics with a custom generated image",
     usage: "{prefix}up",
