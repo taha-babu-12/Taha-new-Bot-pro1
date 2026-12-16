@@ -9,7 +9,7 @@ module.exports = {
     aliases: ["up"],
     description: "Shows how long the bot has been running",
     usages: "{prefix}uptime",
-    credit: "𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭",
+    credit: "𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍",
     hasPrefix: false,
     category: "General",
     permission: "PUBLIC",
