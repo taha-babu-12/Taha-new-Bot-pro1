@@ -9,7 +9,7 @@ const RESPONSE_DELAY_MS = 1000;
 const handledMessages = new Map();
 const chatMemory = {};
 
-const PRIMARY_AI_URL = "https://uzairrajputapis.qzz.io/api/ai/gemini";
+const PRIMARY_AI_URL = "https://uzairrajputapis.qzz.io/api/ai/gemini-v2";
 const FALLBACK_AI_URL = "https://azadx69x.is-a.dev/api/gemini";
 
 const AUDIO_API = "https://azadx69x.is-a.dev/api/sing?";
