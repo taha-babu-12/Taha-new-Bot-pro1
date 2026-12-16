@@ -9,7 +9,7 @@ module.exports = {
     aliases: ['globalinv', 'allinventories', 'serverinventory'],
     description: 'View statistics about all inventories on the server',
     usage: '{prefix}globalinventory',
-    credit: '𝐏𝐫𝐢𝐲𝐚𝐧𝐬𝐡 𝐑𝐚𝐣𝐩𝐮𝐭',
+    credit: '𝐓𝐀𝐇𝐀 𝐊𝐇𝐀𝐍',
     category: 'ADMIN',
     hasPrefix: true,
     permission: 'ADMIN',
